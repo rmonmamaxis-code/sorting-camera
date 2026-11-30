@@ -9,7 +9,8 @@
   html, body { height: 100%; }
   body { font-family: sans-serif; margin: 0; background: #263238; color: #eceff1; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
   /* 上部の帯 */
-  #band { display: flex; align-items: center; gap: 10px; background: #37474f; padding: 8px 12px; flex: none; flex-wrap: wrap; }
+  #band { display: flex; flex-direction: column; align-items: stretch; gap: 6px; background: #37474f; padding: 8px 12px; flex: none; }
+  .band-row { display: flex; align-items: center; gap: 10px; }
   #band .band-title { font-size: 15px; font-weight: bold; white-space: nowrap; }
   #sheetCtl { display: flex; align-items: center; gap: 6px; position: relative; }
   #sheetCtl label { font-size: 13px; color: #b0bec5; }
@@ -86,7 +87,7 @@
   .overlay .msg { font-size: 15px; font-weight: bold; white-space: pre-wrap; text-align: left; }
   .overlay .btnrow { display: flex; gap: 10px; margin-top: 16px; }
   .overlay .btnrow button { flex: 1; padding: 12px; font-size: 15px; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; }
-  .overlay .corner-close { position: sticky; top: 0; display: block; margin-left: auto; margin-bottom: -46px; transform: translate(10px, -10px); width: 44px; height: 44px; border-radius: 50%; border: 2px solid #fff; background: #c62828; color: #fff; font-size: 20px; font-weight: bold; cursor: pointer; z-index: 10; box-shadow: 0 2px 8px rgba(0,0,0,0.35); }
+  .overlay .corner-close { position: sticky; top: 0; display: block; margin-left: auto; margin-bottom: -42px; transform: translate(10px, -10px); width: auto; height: 40px; padding: 0 16px; border-radius: 999px; border: 2px solid #fff; background: #c62828; color: #fff; font-size: 15px; font-weight: bold; cursor: pointer; z-index: 10; box-shadow: 0 2px 8px rgba(0,0,0,0.35); }
   .h-item { border: 1px solid #cfd8dc; border-radius: 8px; padding: 10px; margin-top: 8px; }
   .h-item .h-meta { font-size: 13px; color: #546e7a; }
   .h-item button { margin-top: 8px; padding: 9px 12px; font-size: 14px; font-weight: bold; border: none; border-radius: 6px; background: #00897b; color: #fff; cursor: pointer; }
@@ -99,6 +100,7 @@
 </head>
 <body>
 <div id="band">
+  <div class="band-row">
   <div class="band-title">📷 タブレット用連続撮影（試験的）</div>
   <div id="sheetCtl">
     <label for="sheetInput">製番</label>
@@ -107,8 +109,6 @@
     <div id="sheetList" style="display:none"></div>
   </div>
   <div class="band-spacer"></div>
-  <button id="listBtn" type="button">📋 リスト・検索</button>
-  <button id="toGasBtn" type="button">GASに戻る</button>
   <div id="menuWrap">
     <button id="menuBtn" type="button">⋮</button>
     <div id="menuList" style="display:none">
@@ -116,6 +116,11 @@
       <button type="button" onclick="location.href='phone.html'">スマホ用連続撮影モード（試験的）</button>
       <button type="button" onclick="location.href='index.html'">通常の連続撮影に戻る</button>
     </div>
+  </div>
+  </div>
+  <div class="band-row">
+    <button id="listBtn" type="button">📋 リスト・検索</button>
+    <button id="toGasBtn" type="button">戻る</button>
   </div>
 </div>
 <div id="main">
@@ -154,7 +159,7 @@
 
 <div id="listOverlay" class="overlay" style="display:none">
   <div class="panel" style="max-width:640px;">
-    <button type="button" class="corner-close" onclick="tabCloseListPopup()" aria-label="閉じる">✕</button>
+    <button type="button" class="corner-close" onclick="tabCloseListPopup()" aria-label="閉じる">閉じる</button>
     <div class="msg">リスト・検索からキューに追加</div>
     <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
       <input id="popQuery" type="text" placeholder="手入力検索（番号・品名・型式など）" style="flex:1; min-width:160px; font-size:15px; padding:10px; border:1px solid #b0bec5; border-radius:6px;">
@@ -170,7 +175,7 @@
 </div>
 <div id="historyOverlay" class="overlay" style="display:none">
   <div class="panel">
-    <button type="button" class="corner-close" onclick="document.getElementById('historyOverlay').style.display='none'" aria-label="閉じる">✕</button>
+    <button type="button" class="corner-close" onclick="document.getElementById('historyOverlay').style.display='none'" aria-label="閉じる">閉じる</button>
     <div class="msg">キューの履歴</div>
     <div id="historyList"></div>
     <div class="btnrow">
