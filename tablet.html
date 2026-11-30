@@ -86,6 +86,7 @@
   .overlay .msg { font-size: 15px; font-weight: bold; white-space: pre-wrap; text-align: left; }
   .overlay .btnrow { display: flex; gap: 10px; margin-top: 16px; }
   .overlay .btnrow button { flex: 1; padding: 12px; font-size: 15px; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; }
+  .overlay .fixed-close { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; border-radius: 50%; border: none; background: #37474f; color: #fff; font-size: 20px; font-weight: bold; cursor: pointer; z-index: 1001; box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
   .h-item { border: 1px solid #cfd8dc; border-radius: 8px; padding: 10px; margin-top: 8px; }
   .h-item .h-meta { font-size: 13px; color: #546e7a; }
   .h-item button { margin-top: 8px; padding: 9px 12px; font-size: 14px; font-weight: bold; border: none; border-radius: 6px; background: #00897b; color: #fff; cursor: pointer; }
@@ -152,6 +153,7 @@
 </div>
 
 <div id="listOverlay" class="overlay" style="display:none">
+  <button type="button" class="fixed-close" onclick="tabCloseListPopup()" aria-label="閉じる">✕</button>
   <div class="panel" style="max-width:640px;">
     <div class="msg">リスト・検索からキューに追加</div>
     <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
@@ -167,6 +169,7 @@
   </div>
 </div>
 <div id="historyOverlay" class="overlay" style="display:none">
+  <button type="button" class="fixed-close" onclick="document.getElementById('historyOverlay').style.display='none'" aria-label="閉じる">✕</button>
   <div class="panel">
     <div class="msg">キューの履歴</div>
     <div id="historyList"></div>
@@ -1007,15 +1010,28 @@ async function tabPopSearch() {
     tabRenderPopResults();
   } catch (e) { st.textContent = '検索に失敗しました: ' + (e && e.message ? e.message : e); }
 }
+function tabNumberKey(r) {
+  const num = String((r && r.number) || '');
+  const m = num.match(/^Z(\d+)-(\d+)$/i);
+  if (m) return [0, parseInt(m[1], 10), parseInt(m[2], 10), ''];
+  return [1, 0, 0, num];
+}
+function tabNumberSort(a, b) {
+  const ka = tabNumberKey(a), kb = tabNumberKey(b);
+  if (ka[0] !== kb[0]) return ka[0] - kb[0];
+  if (ka[1] !== kb[1]) return ka[1] - kb[1];
+  if (ka[2] !== kb[2]) return ka[2] - kb[2];
+  return ka[3] < kb[3] ? -1 : (ka[3] > kb[3] ? 1 : 0);
+}
 async function tabPopList() {
   const st = document.getElementById('popStatus');
   st.textContent = 'リストを読み込んでいます…';
   try {
     const data = await tabApi('list', { targetSheet: getSeiban(), targetBox: '', targetZNo: '' });
     popMode = 'list';
-    popListAll = data.results || [];
+    popListAll = (data.results || []).slice().sort(tabNumberSort);
     popListShown = 0;
-    st.textContent = 'リスト ' + popListAll.length + '件（' + getSeiban() + '）';
+    st.textContent = 'リスト ' + popListAll.length + '件（' + getSeiban() + '・番号順）';
     document.getElementById('popResults').innerHTML = '';
     tabPopListMore();
   } catch (e) { st.textContent = 'リストの読み込みに失敗しました: ' + (e && e.message ? e.message : e); }
