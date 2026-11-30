@@ -20,6 +20,14 @@
   #sheetList button:hover { background: #eceff1; }
   .band-spacer { flex: 1; }
   #toGasBtn { font-size: 14px; font-weight: bold; padding: 9px 14px; border: none; border-radius: 6px; background: #00897b; color: #fff; cursor: pointer; white-space: nowrap; }
+  #listBtn { font-size: 14px; font-weight: bold; padding: 9px 14px; border: none; border-radius: 6px; background: #1565c0; color: #fff; cursor: pointer; white-space: nowrap; }
+  .p-item { border: 1px solid #cfd8dc; border-radius: 8px; padding: 8px; margin-top: 6px; }
+  .p-item .p-no { font-weight: bold; }
+  .p-item .p-sub { font-size: 12px; color: #546e7a; }
+  .p-item .p-row { display: flex; gap: 8px; margin-top: 6px; align-items: center; }
+  .p-item .p-row select { font-size: 14px; padding: 7px; }
+  .p-item .p-add { flex: 1; padding: 9px; font-size: 14px; font-weight: bold; border: none; border-radius: 6px; background: #00897b; color: #fff; cursor: pointer; }
+  .p-item .p-add:disabled { background: #b0bec5; }
   #menuWrap { position: relative; }
   #menuBtn { font-size: 20px; line-height: 1; padding: 7px 12px; border: none; border-radius: 6px; background: #546e7a; color: #fff; cursor: pointer; }
   #menuList { position: absolute; top: 44px; right: 0; background: #fff; color: #263238; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.4); z-index: 60; min-width: 240px; overflow: hidden; }
@@ -98,6 +106,7 @@
     <div id="sheetList" style="display:none"></div>
   </div>
   <div class="band-spacer"></div>
+  <button id="listBtn" type="button">📋 リスト・検索</button>
   <button id="toGasBtn" type="button">GASに戻る</button>
   <div id="menuWrap">
     <button id="menuBtn" type="button">⋮</button>
@@ -138,6 +147,22 @@
     <div class="btnrow">
       <button type="button" id="confirmCancel" style="background:#eceff1; color:#37474f;">やめる</button>
       <button type="button" id="confirmOk" style="background:#00897b; color:#fff;">OK</button>
+    </div>
+  </div>
+</div>
+
+<div id="listOverlay" class="overlay" style="display:none">
+  <div class="panel" style="max-width:640px;">
+    <div class="msg">リスト・検索からキューに追加</div>
+    <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
+      <input id="popQuery" type="text" placeholder="手入力検索（番号・品名・型式など）" style="flex:1; min-width:160px; font-size:15px; padding:10px; border:1px solid #b0bec5; border-radius:6px;">
+      <button type="button" id="popSearchBtn" style="padding:10px 16px; font-size:15px; font-weight:bold; border:none; border-radius:6px; background:#1565c0; color:#fff; cursor:pointer;">検索</button>
+      <button type="button" id="popListBtn" style="padding:10px 16px; font-size:15px; font-weight:bold; border:none; border-radius:6px; background:#546e7a; color:#fff; cursor:pointer;">リスト表示</button>
+    </div>
+    <div id="popStatus" style="font-size:13px; color:#546e7a; margin-top:8px;"></div>
+    <div id="popResults" style="margin-top:8px;"></div>
+    <div class="btnrow">
+      <button type="button" onclick="tabCloseListPopup()" style="background:#eceff1; color:#37474f;">閉じる</button>
     </div>
   </div>
 </div>
@@ -950,6 +975,94 @@ function startQrLoop() {
   }, 450);
 }
 function stopQrLoop() { if (qrTimer) { clearInterval(qrTimer); qrTimer = null; } }
+
+
+// ---------- リスト・検索ポップアップ（2026-11-30） ----------
+let popMode = '';
+let popResults = [];
+let popListAll = [];
+let popListShown = 0;
+const POP_PAGE = 100;
+function tabOpenListPopup() {
+  document.getElementById('menuList').style.display = 'none';
+  if (!getSeiban()) {
+    tabConfirm('製番が設定されていません。\n上の製番欄から対象の製番を選んでください。', '設定する').then(function() { document.getElementById('sheetInput').focus(); });
+    return;
+  }
+  document.getElementById('listOverlay').style.display = 'flex';
+  document.getElementById('popStatus').textContent = '検索するか、リスト表示を押してください。追加した物はポップアップを閉じれば、撮影した物と同じように扱えます。';
+  document.getElementById('popResults').innerHTML = '';
+}
+function tabCloseListPopup() { document.getElementById('listOverlay').style.display = 'none'; }
+async function tabPopSearch() {
+  const q = document.getElementById('popQuery').value.trim();
+  const st = document.getElementById('popStatus');
+  if (!q) { st.textContent = '検索する文字を入れてください。'; return; }
+  st.textContent = '検索中…';
+  try {
+    const data = await tabApi('search', { query: q, targetSheet: getSeiban(), targetBox: '', targetZNo: '' });
+    popMode = 'search';
+    popResults = data.results || [];
+    st.textContent = popResults.length ? popResults.length + '件見つかりました。' : '該当するデータが見つかりませんでした。';
+    tabRenderPopResults();
+  } catch (e) { st.textContent = '検索に失敗しました: ' + (e && e.message ? e.message : e); }
+}
+async function tabPopList() {
+  const st = document.getElementById('popStatus');
+  st.textContent = 'リストを読み込んでいます…';
+  try {
+    const data = await tabApi('list', { targetSheet: getSeiban(), targetBox: '', targetZNo: '' });
+    popMode = 'list';
+    popListAll = data.results || [];
+    popListShown = 0;
+    st.textContent = 'リスト ' + popListAll.length + '件（' + getSeiban() + '）';
+    document.getElementById('popResults').innerHTML = '';
+    tabPopListMore();
+  } catch (e) { st.textContent = 'リストの読み込みに失敗しました: ' + (e && e.message ? e.message : e); }
+}
+function tabPopRowHtml(r, idx) {
+  const key = popMode + ':' + idx;
+  const added = tabItems.some(function(i) { return i.popKey === key; });
+  return '<div class="p-item"><span class="p-no">' + camEsc(r.number || r.unitNo || '') + '</span> ' + camEsc(r.name || '')
+    + '<div class="p-sub">' + camEsc(r.displayModel || r.model || '') + ' / ' + r.checkCount + ' / ' + r.orderCount + ' 個' + (r.shogo === '対象外' ? ' / 対象外・消込済' : '') + (popMode === 'search' ? ' / ヒット度 ' + r.score + '点' : '') + '</div>'
+    + '<div class="p-row"><select id="pop-qty-' + popMode + '-' + idx + '">' + cam_qtyOptions(r, null) + '</select>'
+    + '<button type="button" class="p-add" id="pop-add-' + popMode + '-' + idx + '" onclick="tabPopAdd(' + idx + ')"' + (added ? ' disabled' : '') + '>' + (added ? '追加済み' : 'キューに追加') + '</button></div></div>';
+}
+function tabRenderPopResults() {
+  document.getElementById('popResults').innerHTML = popResults.map(function(r, i) { return tabPopRowHtml(r, i); }).join('');
+}
+function tabPopListMore() {
+  const el = document.getElementById('popResults');
+  const next = Math.min(popListAll.length, popListShown + POP_PAGE);
+  let html = '';
+  for (let i = popListShown; i < next; i++) html += tabPopRowHtml(popListAll[i], i);
+  const more = document.getElementById('popMoreBtn');
+  if (more) more.remove();
+  el.insertAdjacentHTML('beforeend', html);
+  popListShown = next;
+  if (popListShown < popListAll.length) {
+    el.insertAdjacentHTML('beforeend', '<button type="button" id="popMoreBtn" onclick="tabPopListMore()" style="width:100%; margin-top:8px; padding:10px; font-size:14px; font-weight:bold; border:none; border-radius:6px; background:#eceff1; color:#37474f; cursor:pointer;">もっと表示（残り ' + (popListAll.length - popListShown) + '件）</button>');
+  }
+}
+function tabPopAdd(idx) {
+  if (tabRegistering) return;
+  const qtyEl = document.getElementById('pop-qty-' + popMode + '-' + idx);
+  const qty = qtyEl ? Number(qtyEl.value) : null;
+  let results, selIndex;
+  if (popMode === 'search') { results = popResults; selIndex = idx; }
+  else { results = [popListAll[idx]]; selIndex = 0; }
+  if (!results.length || !results[selIndex]) return;
+  const item = { id: tabNewId(), source: popMode, status: 'done', image: '', text: '', results: results, selIndex: selIndex, qtyChoice: qty, detectedQty: null, checked: false, expanded: false, showCands: false, showAllCands: false, error: '', qr: false, qrSeibanMismatch: '', popKey: popMode + ':' + idx };
+  tabItems.push(item);
+  const btn = document.getElementById('pop-add-' + popMode + '-' + idx);
+  if (btn) { btn.disabled = true; btn.textContent = '追加済み'; }
+  setLog('キューに追加しました: ' + (results[selIndex].number || '') + '（キュー ' + tabItems.length + '件）');
+  tabRender();
+}
+document.getElementById('listBtn').addEventListener('click', tabOpenListPopup);
+document.getElementById('popSearchBtn').addEventListener('click', tabPopSearch);
+document.getElementById('popListBtn').addEventListener('click', tabPopList);
+document.getElementById('popQuery').addEventListener('keydown', function(e) { if (e.key === 'Enter') tabPopSearch(); });
 
 // ---------- 製番・帯の操作 ----------
 async function tabLoadSheets() {
