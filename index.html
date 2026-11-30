@@ -5,6 +5,8 @@
      OCR（Stage 11 の2パス）はこのページ内で行い、検索・登録・取消は ver.X の exec URL へ
      直接 fetch POST する（doPost）。GAS タブがバックグラウンド／閉じていても進む。
      直接つながらない場合のみ、元のアプリ（GAS タブ）への postMessage 経由へフォールバックする。
+     2026-11-30 撮影・終了・ライトのボタンをカメラ枠と同じ幅の横並び三等分バーに変更。
+     トーチ表記を「ライト」に変更。
      2026-11-27 行き先の取得中は「箱を確認中…」の暫定表示にし、登録等を止める。
      2026-11-27 箱プルダウンの色分け: 設定中の箱が優先表示のときは紫枠、
        行き先（最後にそのZを入れた箱）の表示のときは黄色枠。
@@ -65,8 +67,11 @@
   #camFrame { position: absolute; left: 6%; top: 8%; width: 88%; height: 84%; border: 3px solid rgba(255,255,255,0.85); border-radius: 8px; pointer-events: none; box-sizing: border-box; }
   #flash { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #fff; opacity: 0; pointer-events: none; transition: opacity 0.15s; border-radius: 8px; }
   .row { margin-top: 12px; }
-  .shutter { width: 92px; height: 92px; border-radius: 50%; border: 5px solid #fff; background: #00897b; color: #fff; font-size: 15px; font-weight: bold; cursor: pointer; }
-  .shutter:disabled { background: #78909c; }
+  /* 撮影・終了・ライトの三等分バー（カメラ枠と同じ幅） */
+  #camBtnBar { display: flex; gap: 6px; max-width: 640px; margin: 12px auto 0; }
+  #camBtnBar button { flex: 1; height: 58px; font-size: 16px; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; color: #fff; background: #546e7a; padding: 0 4px; }
+  #camBtnBar #shutterBtn { background: #00897b; }
+  #camBtnBar #shutterBtn:disabled { background: #78909c; }
   .sub { padding: 12px 18px; font-size: 15px; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; background: #546e7a; color: #fff; margin: 4px; }
   #log { margin-top: 12px; font-size: 14px; font-weight: bold; background: #37474f; padding: 10px; border-radius: 8px; text-align: left; min-height: 20px; word-break: break-all; }
   #shotCount { margin-top: 8px; font-size: 13px; color: #b0bec5; }
@@ -148,10 +153,10 @@
   <div id="camFrame"></div>
   <div id="flash"></div>
 </div>
-<div class="row"><button id="shutterBtn" class="shutter" disabled>📷 撮影</button></div>
-<div class="row">
-  <button id="torchBtn" class="sub" style="display:none">🔦 トーチ ON</button>
-  <button id="closeBtn" class="sub">終了</button>
+<div id="camBtnBar">
+  <button id="shutterBtn" disabled>📷 撮影</button>
+  <button id="closeBtn">終了</button>
+  <button id="torchBtn" style="display:none">🔦 ライト ON</button>
 </div>
 <div id="log">カメラを起動しています…</div>
 <div id="shotCount"></div>
@@ -1775,7 +1780,7 @@ function stopCamera() {
   if (torchOn) {
     torchOn = false;
     const tb = document.getElementById('torchBtn');
-    if (tb) tb.innerText = '🔦 トーチ ON';
+    if (tb) tb.innerText = '🔦 ライト ON';
   }
 }
 
@@ -1858,7 +1863,7 @@ function camApplyBoxQrMode() {
     if (el) el.style.display = 'none';
   });
   const shutter = document.getElementById('shutterBtn');
-  if (shutter && shutter.parentElement) shutter.parentElement.style.display = 'none';
+  if (shutter) shutter.style.display = 'none';
   const hint = document.querySelector('.hint');
   if (hint) hint.style.display = 'none';
 }
@@ -1968,7 +1973,7 @@ document.getElementById('torchBtn').addEventListener('click', async function() {
   try {
     torchOn = !torchOn;
     await videoTrack.applyConstraints({ advanced: [{ torch: torchOn }] });
-    this.innerText = torchOn ? '🔦 トーチ OFF' : '🔦 トーチ ON';
+    this.innerText = torchOn ? '🔦 ライト OFF' : '🔦 ライト ON';
   } catch (e) { /* 対応していない端末では無視 */ }
 });
 document.getElementById('closeBtn').addEventListener('click', function() {
