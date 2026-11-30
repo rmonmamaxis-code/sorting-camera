@@ -5,6 +5,8 @@
      OCR（Stage 11 の2パス）はこのページ内で行い、検索・登録・取消は ver.X の exec URL へ
      直接 fetch POST する（doPost）。GAS タブがバックグラウンド／閉じていても進む。
      直接つながらない場合のみ、元のアプリ（GAS タブ）への postMessage 経由へフォールバックする。
+     2026-11-30 OCRタイムアウトを20秒→45秒に延長し、タイムアウト時は専用メッセージを出す。
+     フォールバック送信は元画像そのまま（数MB）から最大2048pxに縮小して送る。
      2026-11-30 Vision APIのエラー応答を握りつぶさず、カードにエラー内容を表示する。
      2026-11-30 撮影・終了・ライトのボタンをカメラ枠と同じ幅の横並び三等分バーに変更。
      トーチ表記を「ライト」に変更。
@@ -220,7 +222,7 @@ const ST11_PASS1_MAX = 1600;
 const ST11_PASS1_QUALITY = 0.85;
 const ST11_CROP_PAD = 24;
 const ST11_CROP_QUALITY = 0.9;
-const ST11_OCR_TIMEOUT_MS = 20000;
+const ST11_OCR_TIMEOUT_MS = 45000;
 // HTMLエスケープ（箱名などの表示用）。
 function camEsc(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -497,6 +499,9 @@ async function st11_callVision(base64List, featureType) {
     const j = await response.json();
     if (j && j.error) throw new Error('Vision APIエラー（' + (j.error.code || response.status) + '）: ' + (j.error.message || ''));
     return j;
+  } catch (err) {
+    if (err && err.name === 'AbortError') throw new Error('OCRがタイムアウトしました（' + Math.round(ST11_OCR_TIMEOUT_MS / 1000) + '秒）。通信状況を確認して、もう一度撮影してください。');
+    throw err;
   } finally { clearTimeout(timer); }
 }
 // Stage 11 の2パス OCR を Promise で返す（verx-index.html の decodeVisionAPI と同一手順）。
@@ -515,7 +520,8 @@ function camOcrImage(dataUrl) {
         const words = st11_wordBoxes(resp1);
         let queryText = '';
         if (words.length === 0) {
-          const rF = await st11_callVision([dataUrl.split(',')[1]], 'TEXT_DETECTION');
+          const pF = st11_resizeImage(img, 2048, 0.85);
+          const rF = await st11_callVision([pF.dataUrl.split(',')[1]], 'TEXT_DETECTION');
           queryText = st11_extractText((rF.responses && rF.responses[0]) || {});
         } else {
           const scale = 1 / p1.scale;
