@@ -86,7 +86,7 @@
   .overlay .msg { font-size: 15px; font-weight: bold; white-space: pre-wrap; text-align: left; }
   .overlay .btnrow { display: flex; gap: 10px; margin-top: 16px; }
   .overlay .btnrow button { flex: 1; padding: 12px; font-size: 15px; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; }
-  .overlay .fixed-close { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; border-radius: 50%; border: none; background: #37474f; color: #fff; font-size: 20px; font-weight: bold; cursor: pointer; z-index: 1001; box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
+  .overlay .corner-close { position: sticky; top: 0; display: block; margin-left: auto; margin-bottom: -46px; transform: translate(10px, -10px); width: 44px; height: 44px; border-radius: 50%; border: 2px solid #fff; background: #c62828; color: #fff; font-size: 20px; font-weight: bold; cursor: pointer; z-index: 10; box-shadow: 0 2px 8px rgba(0,0,0,0.35); }
   .h-item { border: 1px solid #cfd8dc; border-radius: 8px; padding: 10px; margin-top: 8px; }
   .h-item .h-meta { font-size: 13px; color: #546e7a; }
   .h-item button { margin-top: 8px; padding: 9px 12px; font-size: 14px; font-weight: bold; border: none; border-radius: 6px; background: #00897b; color: #fff; cursor: pointer; }
@@ -98,6 +98,15 @@
   #queueList { overflow-y: visible; }
   #reserved { display: none; }
   #sheetInput { width: 140px; }
+  /* 帯とカメラを画面幅にぴったり合わせ、右の余白・はみ出しを無くす */
+  html, body { overflow-x: clip; }
+  #band { flex-wrap: wrap; row-gap: 6px; }
+  #sheetCtl { flex: 1 1 190px; min-width: 0; }
+  #sheetCtl label { flex: none; }
+  #sheetInput { flex: 1; min-width: 0; width: auto; }
+  #listBtn, #toGasBtn { padding: 9px 10px; font-size: 13px; }
+  #leftPane { padding: 8px 6px; }
+  #camWrap, #camBtnBar, #log, #boxBanner { max-width: none; }
   @media (max-width: 760px) {
     #main { flex-direction: column; }
     #queuePane { max-width: none; border-left: none; border-top: 2px solid #37474f; flex: 1; }
@@ -161,8 +170,8 @@
 </div>
 
 <div id="listOverlay" class="overlay" style="display:none">
-  <button type="button" class="fixed-close" onclick="tabCloseListPopup()" aria-label="閉じる">✕</button>
   <div class="panel" style="max-width:640px;">
+    <button type="button" class="corner-close" onclick="tabCloseListPopup()" aria-label="閉じる">✕</button>
     <div class="msg">リスト・検索からキューに追加</div>
     <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
       <input id="popQuery" type="text" placeholder="手入力検索（番号・品名・型式など）" style="flex:1; min-width:160px; font-size:15px; padding:10px; border:1px solid #b0bec5; border-radius:6px;">
@@ -177,8 +186,8 @@
   </div>
 </div>
 <div id="historyOverlay" class="overlay" style="display:none">
-  <button type="button" class="fixed-close" onclick="document.getElementById('historyOverlay').style.display='none'" aria-label="閉じる">✕</button>
   <div class="panel">
+    <button type="button" class="corner-close" onclick="document.getElementById('historyOverlay').style.display='none'" aria-label="閉じる">✕</button>
     <div class="msg">キューの履歴</div>
     <div id="historyList"></div>
     <div class="btnrow">
