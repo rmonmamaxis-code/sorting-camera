@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>スマホ用連続撮影（試験的）</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { font-family: sans-serif; margin: 0; background: #263238; color: #eceff1; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+  /* 上部の帯 */
+  #band { display: flex; align-items: center; gap: 10px; background: #37474f; padding: 8px 12px; flex: none; }
+  #band .band-title { font-size: 15px; font-weight: bold; white-space: nowrap; }
+  #sheetCtl { display: flex; align-items: center; gap: 6px; position: relative; }
+  #sheetCtl label { font-size: 13px; color: #b0bec5; }
+  #sheetInput { font-size: 15px; padding: 8px; border-radius: 6px; border: none; width: 170px; }
+  #sheetListBtn { font-size: 14px; padding: 8px 10px; border: none; border-radius: 6px; background: #546e7a; color: #fff; cursor: pointer; }
+  #sheetList { position: absolute; top: 44px; left: 0; background: #fff; color: #263238; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.4); z-index: 60; min-width: 220px; max-height: 300px; overflow-y: auto; }
+  #sheetList button { display: block; width: 100%; text-align: left; padding: 10px 12px; border: none; background: #fff; font-size: 15px; cursor: pointer; }
+  #sheetList button:hover { background: #eceff1; }
+  .band-spacer { flex: 1; }
+  #toGasBtn { font-size: 14px; font-weight: bold; padding: 9px 14px; border: none; border-radius: 6px; background: #00897b; color: #fff; cursor: pointer; white-space: nowrap; }
+  #menuWrap { position: relative; }
+  #menuBtn { font-size: 20px; line-height: 1; padding: 7px 12px; border: none; border-radius: 6px; background: #546e7a; color: #fff; cursor: pointer; }
+  #menuList { position: absolute; top: 44px; right: 0; background: #fff; color: #263238; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.4); z-index: 60; min-width: 240px; overflow: hidden; }
+  #menuList button { display: block; width: 100%; text-align: left; padding: 12px; border: none; background: #fff; font-size: 15px; cursor: pointer; }
+  #menuList button:hover { background: #eceff1; }
+  /* メイン（左: カメラ / 右: キュー列） */
+  #main { display: flex; flex: 1; min-height: 0; }
+  #leftPane { flex: 2; display: flex; flex-direction: column; padding: 10px; min-width: 0; }
+  #queuePane { flex: 1; min-width: 280px; max-width: 460px; border-left: 2px solid #37474f; display: flex; flex-direction: column; min-height: 0; background: #2e3d44; }
+  #queueHead { flex: none; padding: 10px 12px; font-size: 14px; font-weight: bold; color: #b9f6ca; border-bottom: 1px solid #37474f; }
+  #queueList { flex: 1; overflow-y: auto; padding: 10px; }
+  #queueEmpty { font-size: 13px; color: #b0bec5; padding: 4px 2px; }
+  /* カメラ */
+  #camWrap { position: relative; width: 100%; max-width: 900px; margin: 0 auto; touch-action: manipulation; cursor: pointer; }
+  #cam { width: 100%; border-radius: 8px; background: #000; display: block; }
+  #camFrame { position: absolute; left: 6%; top: 8%; width: 88%; height: 84%; border: 3px solid rgba(255,255,255,0.85); border-radius: 8px; pointer-events: none; }
+  #boxFrame { position: absolute; left: 30%; top: 22%; width: 40%; height: 56%; border: 4px solid #ffca28; border-radius: 8px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(0,0,0,0.35); }
+  #flash { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #fff; opacity: 0; pointer-events: none; transition: opacity 0.15s; border-radius: 8px; }
+  #camBtnBar { display: flex; gap: 6px; width: 100%; max-width: 900px; margin: 10px auto 0; }
+  #camBtnBar button { flex: 1; height: 56px; font-size: 16px; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; color: #fff; background: #546e7a; padding: 0 4px; }
+  #camBtnBar #shutterBtn { background: #00897b; }
+  #camBtnBar #shutterBtn:disabled { background: #78909c; }
+  #log { width: 100%; max-width: 900px; margin: 10px auto 0; font-size: 14px; font-weight: bold; background: #37474f; padding: 10px; border-radius: 8px; min-height: 20px; word-break: break-all; }
+  #reserved { flex: 1; display: flex; align-items: center; justify-content: center; color: #546e7a; font-size: 13px; }
+  /* 箱登録フェーズのバナー */
+  #boxBanner { width: 100%; max-width: 900px; margin: 0 auto 10px; background: #fff8e1; color: #4e342e; border-radius: 8px; padding: 10px 12px; font-size: 15px; }
+  #boxBanner .bb-title { font-weight: bold; margin-bottom: 6px; }
+  #boxBanner .bb-chip { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #boxBanner button { font-size: 15px; font-weight: bold; padding: 10px 14px; border: none; border-radius: 8px; cursor: pointer; }
+  #boxRegisterBtn { background: #2e7d32; color: #fff; flex: 1; }
+  #boxBackBtn { background: #eceff1; color: #37474f; }
+  /* キューのカード */
+  .tcard { background: #fff; color: #263238; border-radius: 8px; padding: 8px; margin-bottom: 8px; border-left: 6px solid #00897b; }
+  .tcard.zmismatch { border: 3px solid #c62828; border-left: 6px solid #c62828; }
+  .tcard.failed { border-left-color: #c62828; }
+  .tcard.nohit { border-left-color: #f9a825; }
+  .t-head { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  .t-head input[type="checkbox"] { width: 26px; height: 26px; flex: none; cursor: pointer; }
+  .t-head .t-no { font-weight: bold; font-size: 16px; }
+  .t-head .t-name { font-size: 13px; color: #546e7a; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .t-head .t-del { flex: none; border: none; background: #eceff1; color: #c62828; font-weight: bold; border-radius: 6px; width: 30px; height: 30px; cursor: pointer; }
+  .t-sub { font-size: 12px; color: #546e7a; margin: 4px 0 0 34px; }
+  .t-zdiff { color: #c62828; font-weight: bold; }
+  .t-body { margin: 8px 0 2px 34px; }
+  .t-body select { font-size: 15px; padding: 8px; border-radius: 6px; }
+  .t-cand-toggle { width: 100%; margin-top: 8px; padding: 9px; font-size: 14px; font-weight: bold; border: none; border-radius: 6px; background: #e3f2fd; color: #1565c0; cursor: pointer; }
+  .t-cand { border: 1px solid #cfd8dc; border-radius: 6px; padding: 8px; margin-top: 6px; cursor: pointer; }
+  .t-cand.selected { border-color: #00897b; background: #e0f2f1; }
+  .t-cand .c-no { font-weight: bold; }
+  .t-cand .c-sub { font-size: 12px; color: #546e7a; }
+  .t-err { color: #c62828; font-size: 13px; font-weight: bold; margin-top: 6px; }
+  /* オーバーレイ（確認・履歴） */
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 999; display: flex; align-items: center; justify-content: center; }
+  .overlay .panel { background: #fff; color: #263238; border-radius: 10px; padding: 18px; width: 88%; max-width: 520px; max-height: 84dvh; overflow-y: auto; }
+  .overlay .msg { font-size: 15px; font-weight: bold; white-space: pre-wrap; text-align: left; }
+  .overlay .btnrow { display: flex; gap: 10px; margin-top: 16px; }
+  .overlay .btnrow button { flex: 1; padding: 12px; font-size: 15px; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; }
+  .h-item { border: 1px solid #cfd8dc; border-radius: 8px; padding: 10px; margin-top: 8px; }
+  .h-item .h-meta { font-size: 13px; color: #546e7a; }
+  .h-item button { margin-top: 8px; padding: 9px 12px; font-size: 14px; font-weight: bold; border: none; border-radius: 6px; background: #00897b; color: #fff; cursor: pointer; }
+  /* スマホ版: 全体をスクロールできて、キューは下に並ぶ形（幅によらず固定） */
+  body { height: auto; overflow: visible; }
+  #main { flex-direction: column; }
+  #leftPane { flex: none; }
+  #queuePane { flex: none; max-width: none; min-width: 0; border-left: none; border-top: 2px solid #37474f; }
+  #queueList { overflow-y: visible; }
+  #reserved { display: none; }
+  #sheetInput { width: 140px; }
+  @media (max-width: 760px) {
+    #main { flex-direction: column; }
+    #queuePane { max-width: none; border-left: none; border-top: 2px solid #37474f; flex: 1; }
+    #band .band-title { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="band">
+  <div class="band-title">📷 スマホ用連続撮影（試験的）</div>
+  <div id="sheetCtl">
+    <label for="sheetInput">製番</label>
+    <input id="sheetInput" type="text" placeholder="製番を設定">
+    <button id="sheetListBtn" type="button">▼</button>
+    <div id="sheetList" style="display:none"></div>
+  </div>
+  <div class="band-spacer"></div>
+  <button id="toGasBtn" type="button">GASに戻る</button>
+  <div id="menuWrap">
+    <button id="menuBtn" type="button">⋮</button>
+    <div id="menuList" style="display:none">
+      <button type="button" onclick="tabShowHistory()">キューの履歴</button>
+      <button type="button" onclick="location.href='tablet.html'">タブレット用連続撮影モード（試験的）</button>
+      <button type="button" onclick="location.href='index.html'">通常の連続撮影に戻る</button>
+    </div>
+  </div>
+</div>
+<div id="main">
+  <div id="leftPane">
+    <div id="boxBanner" style="display:none"></div>
+    <div id="camWrap">
+      <video id="cam" autoplay playsinline muted></video>
+      <div id="camFrame"></div>
+      <div id="boxFrame" style="display:none"></div>
+      <div id="flash"></div>
+    </div>
+    <div id="camBtnBar">
+      <button id="shutterBtn" type="button" disabled>📷 撮影</button>
+      <button id="closeBtn" type="button">終了</button>
+      <button id="torchBtn" type="button" style="display:none">🔦 ライト ON</button>
+    </div>
+    <div id="log">カメラを起動しています…</div>
+    <div id="reserved">（今後の機能追加用）</div>
+  </div>
+  <div id="queuePane">
+    <div id="queueHead">キュー（1回の登録分）<span id="queueInfo"></span></div>
+    <div id="queueList">
+      <div id="queueEmpty">まだ撮影がありません。同じZ番号の物を続けて撮影してください。全てにチェックがつくと箱登録に進みます。</div>
+    </div>
+  </div>
+</div>
+<div id="confirmOverlay" class="overlay" style="display:none">
+  <div class="panel">
+    <div class="msg" id="confirmMsg"></div>
+    <div class="btnrow">
+      <button type="button" id="confirmCancel" style="background:#eceff1; color:#37474f;">やめる</button>
+      <button type="button" id="confirmOk" style="background:#00897b; color:#fff;">OK</button>
+    </div>
+  </div>
+</div>
+<div id="historyOverlay" class="overlay" style="display:none">
+  <div class="panel">
+    <div class="msg">キューの履歴</div>
+    <div id="historyList"></div>
+    <div class="btnrow">
+      <button type="button" onclick="document.getElementById('historyOverlay').style.display='none'" style="background:#eceff1; color:#37474f;">閉じる</button>
+    </div>
+  </div>
+</div>
+<script>
+'use strict';
+// ---- 連続撮影カメラページと共通の設定・OCR部品（verx-camera-v35.html から流用） ----
+const CAMERA_API_URL = "https://script.google.com/macros/s/AKfycbxdnbc1ZLNjD32HCn4FR70fXoDQPDjW70g7EHBX9z0fMgdoLOb9EF-rnUCKp-_ZafN_AA/exec";
+const CAM_API_TIMEOUT_MS = 45000;
+const VISION_API_KEY = "AIzaSyCle1_tGfXl9tszEp_sW_CoSy5m2A2GPcI";
+const ST11_PASS1_MAX = 1600;
+const ST11_PASS1_QUALITY = 0.85;
+const ST11_CROP_PAD = 24;
+const ST11_CROP_QUALITY = 0.9;
+const ST11_OCR_TIMEOUT_MS = 45000;
+
+function camEsc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+// 動作状況欄に出す読み取り文字を、20文字×2行分（40文字）で切り上げる（続きは … で示す）。
+
+function cam_parseQuery(query) {
+  let q = String(query || '').replace(/[Ａ-Ｚａ-ｚ０-９]/g, function(s) {
+    return String.fromCharCode(s.charCodeAt(0) - 0xFEE0);
+  });
+  const qtyRegex = /([0-9]+)\s*(個|pcs|set|sets|ｹ|pieces|コ|ヶ)/i;
+  const m = q.match(qtyRegex);
+  let qty = null;
+  if (m) { qty = parseInt(m[1], 10); q = q.replace(qtyRegex, ' ').trim(); }
+  return { query: q, qty: qty };
+}
+// ---------- Stage 11 OCR（verx-index.html と同一ロジック） ----------
+
+function cam_parsePartQr(text) {
+  const t = String(text || '').trim();
+  if (t.indexOf(':') === -1 && t.indexOf('：') === -1) return null;
+  const obj = {};
+  t.split(/[,、]/).forEach(function(part) {
+    const m = part.match(/^\s*([^:：]+)[:：](.*)$/);
+    if (m) obj[m[1].trim()] = m[2].trim();
+  });
+  if (!obj['図番'] && !(obj['ユニット番号'] && obj['品番'])) return null;
+  return {
+    seiban: obj['製番'] || '',
+    drawingNo: obj['図番'] || '',
+    unitNo: obj['ユニット番号'] || '',
+    partNo: obj['品番'] || '',
+    revision: obj['改訂'] || ''
+  };
+}
+
+function cam_qtyOptions(item, detectedQty) {
+  const remainQty = item.orderCount - item.checkCount;
+  const maxSelect = remainQty > 0 ? remainQty : 1;
+  // 数量は常に全量を先頭・デフォルト選択にする。読み取り数量はその下に
+  // 「N個（読取結果）」として置く（全量と同数のときは重複させない）。
+  let readQty = null;
+  if (detectedQty && detectedQty > 0) {
+    readQty = Math.min(detectedQty, maxSelect);
+  }
+  let options = '';
+  options += '<option value="' + maxSelect + '" selected>全量(' + maxSelect + '個)</option>';
+  if (readQty !== null && readQty !== maxSelect) {
+    options += '<option value="' + readQty + '">' + readQty + ' 個（読取結果）</option>';
+  }
+  for (let i = 1; i <= maxSelect; i++) {
+    if (i === readQty) continue; // 「読取結果」の行と重複させない
+    options += '<option value="' + i + '">' + i + ' 個</option>';
+  }
+  return options;
+}
+
+function st11_wordBoxes(resp) {
+  const out = [];
+  if (!resp || !resp.textAnnotations) return out;
+  for (let i = 1; i < resp.textAnnotations.length; i++) {
+    const a = resp.textAnnotations[i];
+    if (!a.boundingPoly || !a.boundingPoly.vertices) continue;
+    const vs = a.boundingPoly.vertices;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let k = 0; k < vs.length; k++) {
+      const x = (vs[k].x || 0), y = (vs[k].y || 0);
+      if (x < x0) x0 = x; if (y < y0) y0 = y;
+      if (x > x1) x1 = x; if (y > y1) y1 = y;
+    }
+    if (isFinite(x0) && isFinite(y0) && x1 > x0 && y1 > y0) out.push({x0: x0, y0: y0, x1: x1, y1: y1});
+  }
+  return out;
+}
+
+function st11_extractText(resp) {
+  if (!resp) return '';
+  if (resp.fullTextAnnotation && resp.fullTextAnnotation.text) return resp.fullTextAnnotation.text.trim();
+  if (resp.textAnnotations && resp.textAnnotations.length > 0 && resp.textAnnotations[0].description) return resp.textAnnotations[0].description.trim();
+  return '';
+}
+
+function st11_scaleBox(box, scale) {
+  return {x0: box.x0 * scale, y0: box.y0 * scale, x1: box.x1 * scale, y1: box.y1 * scale};
+}
+
+function st11_clusterBoxes(boxes, gap) {
+  const clusters = [];
+  const sorted = boxes.slice().sort(function(a, b) { return (a.y0 - b.y0) || (a.x0 - b.x0); });
+  sorted.forEach(function(b) {
+    let merged = null;
+    for (let i = 0; i < clusters.length; i++) {
+      const c = clusters[i];
+      if (b.x0 <= c.x1 + gap && b.x1 >= c.x0 - gap && b.y0 <= c.y1 + gap && b.y1 >= c.y0 - gap) { merged = c; break; }
+    }
+    if (merged) {
+      merged.x0 = Math.min(merged.x0, b.x0); merged.y0 = Math.min(merged.y0, b.y0);
+      merged.x1 = Math.max(merged.x1, b.x1); merged.y1 = Math.max(merged.y1, b.y1);
+    } else {
+      clusters.push({x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1});
+    }
+  });
+  return clusters;
+}
+
+function st11_padBox(box, pad, imgW, imgH) {
+  return {
+    x0: Math.max(0, Math.floor(box.x0 - pad)),
+    y0: Math.max(0, Math.floor(box.y0 - pad)),
+    x1: Math.min(imgW, Math.ceil(box.x1 + pad)),
+    y1: Math.min(imgH, Math.ceil(box.y1 + pad))
+  };
+}
+
+function st11_resizeImage(img, maxDim, quality) {
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  const scale = Math.min(1, maxDim / Math.max(w, h));
+  const nw = Math.max(1, Math.round(w * scale));
+  const nh = Math.max(1, Math.round(h * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = nw; canvas.height = nh;
+  canvas.getContext('2d').drawImage(img, 0, 0, nw, nh);
+  return { dataUrl: canvas.toDataURL('image/jpeg', quality), scale: scale, width: nw, height: nh };
+}
+
+async function st11_callVision(base64List, featureType) {
+  const controller = new AbortController();
+  const timer = setTimeout(function() { controller.abort(); }, ST11_OCR_TIMEOUT_MS);
+  try {
+    const response = await fetch("https://vision.googleapis.com/v1/images:annotate?key=" + VISION_API_KEY, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requests: base64List.map(function(b) { return { image: { content: b }, features: [{ type: featureType }] }; }) }),
+      signal: controller.signal
+    });
+    const j = await response.json();
+    if (j && j.error) throw new Error('Vision APIエラー（' + (j.error.code || response.status) + '）: ' + (j.error.message || ''));
+    return j;
+  } catch (err) {
+    if (err && err.name === 'AbortError') throw new Error('OCRがタイムアウトしました（' + Math.round(ST11_OCR_TIMEOUT_MS / 1000) + '秒）。通信状況を確認して、もう一度撮影してください。');
+    throw err;
+  } finally { clearTimeout(timer); }
+}
+// Stage 11 の2パス OCR を Promise で返す（verx-index.html の decodeVisionAPI と同一手順）。
+
+function camOcrImage(dataUrl) {
+  return new Promise(function(resolve) {
+    const startedAt = Date.now();
+    const img = new Image();
+    img.onload = async function() {
+      try {
+        const origW = img.naturalWidth || img.width;
+        const origH = img.naturalHeight || img.height;
+        const p1 = st11_resizeImage(img, ST11_PASS1_MAX, ST11_PASS1_QUALITY);
+        const r1 = await st11_callVision([p1.dataUrl.split(',')[1]], 'TEXT_DETECTION');
+        const resp1 = (r1.responses && r1.responses[0]) || {};
+        if (resp1.error) throw new Error('Vision APIエラー（' + (resp1.error.code || '') + '）: ' + (resp1.error.message || ''));
+        const words = st11_wordBoxes(resp1);
+        let queryText = '';
+        if (words.length === 0) {
+          const pF = st11_resizeImage(img, 2048, 0.85);
+          const rF = await st11_callVision([pF.dataUrl.split(',')[1]], 'TEXT_DETECTION');
+          queryText = st11_extractText((rF.responses && rF.responses[0]) || {});
+        } else {
+          const scale = 1 / p1.scale;
+          const origBoxes = words.map(function(b) { return st11_scaleBox(b, scale); });
+          const gap = Math.max(60, Math.round(origW * 0.05));
+          const clusters = st11_clusterBoxes(origBoxes, gap);
+          const crops = [];
+          clusters.forEach(function(c) {
+            const box = st11_padBox(c, ST11_CROP_PAD, origW, origH);
+            const cw = box.x1 - box.x0, ch = box.y1 - box.y0;
+            if (cw < 10 || ch < 10) return;
+            const canvas = document.createElement('canvas');
+            canvas.width = cw; canvas.height = ch;
+            canvas.getContext('2d').drawImage(img, box.x0, box.y0, cw, ch, 0, 0, cw, ch);
+            crops.push(canvas.toDataURL('image/jpeg', ST11_CROP_QUALITY).split(',')[1]);
+          });
+          if (crops.length === 0) {
+            queryText = st11_extractText(resp1);
+          } else {
+            const r2 = await st11_callVision(crops, 'TEXT_DETECTION');
+            const texts = [];
+            (r2.responses || []).forEach(function(r) {
+              const t = st11_extractText(r);
+              if (t) texts.push(t);
+            });
+            queryText = texts.join(' ').trim();
+            if (!queryText) queryText = st11_extractText(resp1);
+          }
+        }
+        resolve({ text: queryText, secs: ((Date.now() - startedAt) / 1000).toFixed(1) });
+      } catch (err) {
+        resolve({ text: '', secs: ((Date.now() - startedAt) / 1000).toFixed(1), error: (err && err.message) ? err.message : 'OCRでエラーが発生しました。' });
+      }
+    };
+    img.onerror = function() { resolve({ text: '', secs: 0 }); };
+    img.src = dataUrl;
+  });
+}
+// 応答が無いカードを失敗にするタイマー（OCR と検索で掛け直す）。
+
+// ================= タブレット用連続撮影（試験的） =================
+// 方式: 同じZの物をまとめて撮影 → 全カードにチェック → 箱QR読み取りが登録ボタンの代わり。
+// キューは「1回の登録分」のひと塊だけを持ち、登録完了で一掃される。履歴から戻すこともできる。
+const TAB_GAS_URL = CAMERA_API_URL;
+const TAB_HISTORY_KEY = 'verx_tablet_history_v1';
+const SHEET_KEY = 'verx_targetSheet_v1';
+
+async function tabApi(action, body) {
+  const controller = new AbortController();
+  const timer = setTimeout(function() { controller.abort(); }, CAM_API_TIMEOUT_MS);
+  try {
+    const payload = Object.assign({}, body || {}, { action: action });
+    const res = await fetch(CAMERA_API_URL, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify(payload), signal: controller.signal
+    });
+    const text = await res.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch (e) {
+      throw new Error('サーバーの応答がJSONではありません（HTTP ' + res.status + '）: ' + text.slice(0, 80));
+    }
+    if (!data || data.ok === false) throw new Error((data && data.error) || ('サーバーエラーが発生しました（HTTP ' + res.status + '）'));
+    return data;
+  } finally { clearTimeout(timer); }
+}
+
+function tabConfirm(msg, okLabel) {
+  return new Promise(function(resolve) {
+    const ov = document.getElementById('confirmOverlay');
+    document.getElementById('confirmMsg').textContent = msg;
+    const okBtn = document.getElementById('confirmOk');
+    okBtn.textContent = okLabel || 'OK';
+    ov.style.display = 'flex';
+    const done = function(v) {
+      ov.style.display = 'none';
+      okBtn.onclick = null;
+      document.getElementById('confirmCancel').onclick = null;
+      resolve(v);
+    };
+    okBtn.onclick = function() { done(true); };
+    document.getElementById('confirmCancel').onclick = function() { done(false); };
+  });
+}
+
+function setLog(t) { document.getElementById('log').textContent = t; }
+function getSeiban() { return document.getElementById('sheetInput').value.trim(); }
+
+// ---------- 状態 ----------
+let tabItems = [];
+let tabPhase = 'shoot'; // 'shoot' | 'box'
+let tabBoxCandidate = null; // {box, info}
+let tabRegistering = false;
+let tabProcessing = false;
+let tabIdSeq = 0;
+function tabNewId() { return 't' + (++tabIdSeq) + '_' + Date.now().toString(36); }
+function tabFind(id) { return tabItems.find(function(i) { return i.id === id; }); }
+function tabSel(item) { return item.results[item.selIndex] || item.results[0]; }
+function tabZOf(r) {
+  if (!r) return 'Z0';
+  const num = String(r.number || '');
+  let m = num.match(/^Z(\d{1,3})-/i);
+  if (m) return 'Z' + m[1];
+  if (/^Z0/i.test(num)) return 'Z0';
+  const u = String(r.unitNo || '');
+  m = u.match(/^Z(\d+)/i);
+  if (m) { const d = m[1].replace(/0+$/, ''); return 'Z' + (d || '0'); }
+  return 'Z0';
+}
+function tabBatchZ() {
+  for (let i = 0; i < tabItems.length; i++) {
+    if (tabItems[i].status === 'done' && tabItems[i].results.length) return tabZOf(tabSel(tabItems[i]));
+  }
+  return '';
+}
+
+// ---------- 描画 ----------
+function tabRender() {
+  const list = document.getElementById('queueList');
+  const scroll = list.scrollTop;
+  const batchZ = tabBatchZ();
+  let html = '';
+  if (!tabItems.length) {
+    html = '<div id="queueEmpty">まだ撮影がありません。同じZ番号の物を続けて撮影してください。全てにチェックがつくと箱登録に進みます。</div>';
+  }
+  tabItems.forEach(function(item) {
+    const sel = item.results.length ? tabSel(item) : null;
+    const z = sel ? tabZOf(sel) : '';
+    const mismatch = !!(sel && batchZ && z !== batchZ);
+    let cls = 'tcard';
+    if (mismatch) cls += ' zmismatch';
+    if (item.status === 'failed') cls += ' failed';
+    if (item.status === 'nohit') cls += ' nohit';
+    html += '<div class="' + cls + '">';
+    // ヘッド
+    html += '<div class="t-head" onclick="tabToggle(\'' + item.id + '\')">';
+    html += '<input type="checkbox" onclick="event.stopPropagation()" onchange="tabCheck(\'' + item.id + '\', this.checked)"' + (item.checked ? ' checked' : '') + (item.status !== 'done' ? ' disabled' : '') + '>';
+    if (item.status === 'searching' || item.status === 'queued') {
+      html += '<span class="t-no">解析中…</span>';
+    } else if (sel) {
+      html += '<span class="t-no">' + camEsc(sel.number || sel.unitNo || '') + '</span>';
+      html += '<span class="t-name">' + camEsc(sel.name || '') + '</span>';
+    } else if (item.status === 'nohit') {
+      html += '<span class="t-no">該当なし</span>';
+    } else {
+      html += '<span class="t-no">失敗</span>';
+    }
+    html += '<button type="button" class="t-del" onclick="event.stopPropagation(); tabDelete(\'' + item.id + '\')" title="このカードを削除">×</button>';
+    html += '</div>';
+    // サブ情報
+    if (sel) {
+      html += '<div class="t-sub">' + camEsc(sel.displayModel || sel.model || '') + ' ／ ' + sel.checkCount + ' / ' + sel.orderCount + ' 個'
+        + (item.qr ? ' ／ 完全一致' : '')
+        + (mismatch ? ' <span class="t-zdiff">⚠ Z違い（キューは ' + camEsc(batchZ) + '）</span>' : '')
+        + (item.qrSeibanMismatch ? ' <span class="t-zdiff">⚠ 製番違い（' + camEsc(item.qrSeibanMismatch) + '）</span>' : '')
+        + '</div>';
+    } else if (item.status === 'nohit') {
+      html += '<div class="t-sub">該当するデータが見つかりませんでした。カードを開いて候補を確認するか、削除してください。</div>';
+    }
+    if (item.error) html += '<div class="t-sub t-err">' + camEsc(item.error) + '</div>';
+    // 展開ボディ
+    if (item.expanded && sel) {
+      html += '<div class="t-body">';
+      html += '<div>数量: <select id="tab-qty-' + item.id + '" onchange="tabSetQty(\'' + item.id + '\', this.value)">' + cam_qtyOptions(sel, item.detectedQty) + '</select></div>';
+      if (item.qtyChoice != null) {
+        // 選択済みの数量を反映（再描画で戻らないように）
+        html = html.replace('id="tab-qty-' + item.id + '"', 'id="tab-qty-' + item.id + '" data-qty="' + item.qtyChoice + '"');
+      }
+      if (item.results.length > 1) {
+        const label = item.showCands ? '▲ 候補を閉じる' : '▼ 他の候補（' + item.results.length + '件）';
+        html += '<button type="button" class="t-cand-toggle" onclick="tabToggleCands(\'' + item.id + '\')">' + label + '</button>';
+        if (item.showCands) {
+          const limit = item.showAllCands ? item.results.length : Math.min(10, item.results.length);
+          for (let i = 0; i < limit; i++) {
+            const r = item.results[i];
+            html += '<div class="t-cand' + (i === item.selIndex ? ' selected' : '') + '" onclick="tabSelectCand(\'' + item.id + '\', ' + i + ')">'
+              + '<span class="c-no">' + camEsc(r.number || r.unitNo || '') + '</span> ' + camEsc(r.name || '')
+              + '<div class="c-sub">' + camEsc(r.displayModel || r.model || '') + ' ／ ' + r.checkCount + ' / ' + r.orderCount + ' 個' + (item.qr ? '' : ' ／ ヒット度 ' + r.score + '点') + '</div></div>';
+          }
+          if (!item.showAllCands && item.results.length > 10) {
+            html += '<button type="button" class="t-cand-toggle" onclick="tabShowAllCands(\'' + item.id + '\')">残りの候補を表示（' + (item.results.length - 10) + '件）</button>';
+          }
+        }
+      }
+      if (item.text) html += '<div class="t-sub" style="margin-left:0;">読み取り: ' + camEsc(item.text.slice(0, 80)) + '</div>';
+      html += '</div>';
+    }
+    html += '</div>';
+  });
+  list.innerHTML = html;
+  // 数量セレクトの選択値を復元
+  tabItems.forEach(function(item) {
+    if (item.qtyChoice != null) {
+      const s = document.getElementById('tab-qty-' + item.id);
+      if (s) s.value = String(item.qtyChoice);
+    }
+  });
+  list.scrollTop = scroll;
+  const done = tabItems.filter(function(i) { return i.status === 'done'; }).length;
+  const checked = tabItems.filter(function(i) { return i.checked; }).length;
+  document.getElementById('queueInfo').textContent = tabItems.length ? '（' + tabItems.length + '件 / チェック ' + checked + '件' + (tabBatchZ() ? ' / ' + tabBatchZ() : '') + '）' : '';
+  tabRenderBanner();
+}
+
+function tabToggle(id) {
+  const item = tabFind(id);
+  if (!item) return;
+  item.expanded = !item.expanded;
+  tabRender();
+}
+function tabToggleCands(id) {
+  const item = tabFind(id);
+  if (!item) return;
+  item.showCands = !item.showCands;
+  if (!item.showCands) item.showAllCands = false;
+  tabRender();
+}
+function tabShowAllCands(id) {
+  const item = tabFind(id);
+  if (!item) return;
+  item.showAllCands = true;
+  tabRender();
+}
+function tabSelectCand(id, idx) {
+  const item = tabFind(id);
+  if (!item) return;
+  item.selIndex = idx;
+  item.error = '';
+  tabRender();
+}
+function tabSetQty(id, v) {
+  const item = tabFind(id);
+  if (!item) return;
+  item.qtyChoice = Number(v);
+}
+function tabDelete(id) {
+  if (tabRegistering) return;
+  tabItems = tabItems.filter(function(i) { return i.id !== id; });
+  tabUpdatePhase();
+  tabRender();
+}
+function tabCheck(id, checked) {
+  const item = tabFind(id);
+  if (!item) return;
+  item.checked = !!checked;
+  tabUpdatePhase();
+  tabRender();
+}
+
+// ---------- 箱登録フェーズ ----------
+function tabUpdatePhase() {
+  const allChecked = tabItems.length > 0 && tabItems.every(function(i) { return i.checked; });
+  if (allChecked && tabPhase === 'shoot') tabEnterBoxPhase();
+  else if (!allChecked && tabPhase === 'box' && !tabRegistering) tabExitBoxPhase();
+}
+function tabEnterBoxPhase() {
+  tabPhase = 'box';
+  tabBoxCandidate = null;
+  document.getElementById('boxFrame').style.display = '';
+  document.getElementById('shutterBtn').disabled = true;
+  setLog('全てにチェックがつきました。箱のQRをカメラ中央の枠に映してください。');
+  tabRenderBanner();
+}
+function tabExitBoxPhase() {
+  tabPhase = 'shoot';
+  tabBoxCandidate = null;
+  document.getElementById('boxFrame').style.display = 'none';
+  document.getElementById('shutterBtn').disabled = false;
+  tabRenderBanner();
+}
+function tabRenderBanner() {
+  const b = document.getElementById('boxBanner');
+  if (tabPhase !== 'box') { b.style.display = 'none'; b.innerHTML = ''; return; }
+  b.style.display = '';
+  if (tabRegistering) {
+    b.innerHTML = '<div class="bb-title">⏳ 登録中です…</div>';
+    return;
+  }
+  if (tabBoxCandidate) {
+    const info = tabBoxCandidate.info || {};
+    b.innerHTML = '<div class="bb-title">📦 箱が読み取れました</div><div class="bb-chip"><span>箱: <b>' + camEsc(tabBoxCandidate.box) + '</b>' + (info.label ? ' ' + camEsc(info.label) : '') + '</span>'
+      + '<button type="button" id="boxRegisterBtn" onclick="tabRegisterBatch()">この箱で登録する</button>'
+      + '<button type="button" id="boxBackBtn" onclick="tabClearBoxCandidate()">別の箱にする</button></div>';
+  } else {
+    b.innerHTML = '<div class="bb-title">📦 箱登録: 箱のQRをカメラ中央の枠に映してください</div><div class="bb-chip"><button type="button" id="boxBackBtn" onclick="tabBackToShoot()">撮影に戻る</button></div>';
+  }
+}
+function tabClearBoxCandidate() { tabBoxCandidate = null; tabRenderBanner(); }
+function tabBackToShoot() {
+  tabItems.forEach(function(i) { i.checked = false; });
+  tabExitBoxPhase();
+  tabRender();
+}
+
+async function tabBoxScanned(box) {
+  if (tabPhase !== 'box' || tabRegistering) return;
+  if (tabBoxCandidate && tabBoxCandidate.box === box) return;
+  setLog('箱 ' + box + ' を確認しています…');
+  let info = null;
+  try { const d = await tabApi('boxinfo', { box: box }); info = d || null; } catch (e) { info = null; }
+  const batchZ = tabBatchZ();
+  const warns = [];
+  if (info && info.z && batchZ && info.z !== batchZ) {
+    warns.push('箱 ' + box + ' は ' + (info.seiban ? info.seiban + ' / ' : '') + info.z + ' 用に登録されています。キューのZは ' + batchZ + ' です。');
+  }
+  if (info && info.seiban && getSeiban() && info.seiban !== getSeiban()) {
+    warns.push('この箱は別の製番（' + info.seiban + '）で使われています。');
+  }
+  if (warns.length) {
+    const ok = await tabConfirm(warns.join('\n') + '\nこのままこの箱で登録しますか？', 'このまま進める');
+    if (!ok) { setLog('箱 ' + box + ' はやめました。別の箱のQRを映してください。'); return; }
+  }
+  tabBoxCandidate = { box: box, info: info };
+  setLog('箱 ' + box + ' で登録できます。「この箱で登録する」をタップしてください。');
+  tabRenderBanner();
+}
+
+async function tabRegisterBatch() {
+  if (tabRegistering || !tabBoxCandidate) return;
+  const box = tabBoxCandidate.box;
+  tabRegistering = true;
+  tabRenderBanner();
+  let forceZ = false, forceBoxAdd = false;
+  let doneCount = 0;
+  const snapshots = [];
+  const targets = tabItems.filter(function(i) { return i.checked; });
+  for (const item of targets) {
+    const sel = tabSel(item);
+    if (!sel) continue;
+    const qty = item.qtyChoice != null ? item.qtyChoice : Math.max(0, sel.orderCount - sel.checkCount);
+    const beforeCheck = sel.checkCount;
+    try {
+      let data = null;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        data = await tabApi('register', { sheetName: sel.sheetName, rowIndex: sel.rowIndex, addQty: qty, box: box, orderKey: sel.orderKey || null, forceZ: forceZ, forceBoxAdd: forceBoxAdd });
+        if (data && data.boxAddConfirm) {
+          const bx = data.boxAddConfirm.box;
+          const s1 = await tabConfirm('この箱（' + bx + '）は箱番号管理表に登録されていません。', '次へ');
+          const s2 = s1 && await tabConfirm('箱番号管理表に「' + bx + '」を追加して、このまま登録しますか？', '追加して登録');
+          if (!s2) { item.error = '登録をやめました（箱が管理表に未登録です）。'; throw new Error('__cancel__'); }
+          forceBoxAdd = true;
+          continue;
+        }
+        if (data && data.zConfirm) {
+          const zc = data.zConfirm;
+          const ok = await tabConfirm('この箱には ' + zc.boxZNos.join('、') + ' の物が入っています。\n' + zc.itemZNo + ' の物を同じ箱に登録しますか？', '登録する');
+          if (!ok) { item.error = '登録をやめました（箱のZ番号が違います）。'; throw new Error('__cancel__'); }
+          forceZ = true;
+          continue;
+        }
+        break;
+      }
+      if (data && typeof data.checkCount === 'number') sel.checkCount = data.checkCount;
+      snapshots.push({ sel: { sheetName: sel.sheetName, rowIndex: sel.rowIndex, orderKey: sel.orderKey || null, number: sel.number, unitNo: sel.unitNo || '', name: sel.name, model: sel.model, displayModel: sel.displayModel, checkCount: beforeCheck, orderCount: sel.orderCount }, qty: qty });
+      tabItems = tabItems.filter(function(i) { return i.id !== item.id; });
+      doneCount++;
+      tabRender();
+    } catch (e) {
+      if (!item.error) item.error = '登録に失敗しました: ' + (e && e.message ? e.message : e);
+      break;
+    }
+  }
+  tabRegistering = false;
+  if (doneCount > 0) tabSaveHistory(box, snapshots);
+  if (!tabItems.length) {
+    tabExitBoxPhase();
+    setLog('✅ 登録が完了しました（' + doneCount + '件・箱 ' + box + '）。キューを空にしました。');
+  } else {
+    setLog(doneCount + '件を登録しました。残り ' + tabItems.length + '件はキューに残っています。');
+    tabExitBoxPhase();
+    tabUpdatePhase();
+  }
+  tabRender();
+}
+
+// ---------- 履歴 ----------
+function tabLoadHistory() {
+  try { return JSON.parse(localStorage.getItem(TAB_HISTORY_KEY) || '[]'); } catch (e) { return []; }
+}
+function tabSaveHistory(box, snapshots) {
+  if (!snapshots.length) return;
+  const h = tabLoadHistory();
+  h.unshift({ time: new Date().toISOString(), seiban: getSeiban(), box: box, items: snapshots });
+  while (h.length > 30) h.pop();
+  try { localStorage.setItem(TAB_HISTORY_KEY, JSON.stringify(h)); } catch (e) {}
+}
+function tabShowHistory() {
+  document.getElementById('menuList').style.display = 'none';
+  const h = tabLoadHistory();
+  const el = document.getElementById('historyList');
+  if (!h.length) {
+    el.innerHTML = '<div style="margin-top:10px; font-size:14px;">履歴はまだありません。</div>';
+  } else {
+    el.innerHTML = h.map(function(b, idx) {
+      const d = new Date(b.time);
+      const when = d.toLocaleDateString('ja-JP') + ' ' + d.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+      const nos = b.items.slice(0, 3).map(function(s) { return s.sel.number; }).join('、') + (b.items.length > 3 ? ' ほか' : '');
+      return '<div class="h-item"><div><b>' + camEsc(when) + '</b> ／ ' + camEsc(b.seiban || '') + ' ／ 箱 ' + camEsc(b.box || '') + ' ／ ' + b.items.length + '件</div>'
+        + '<div class="h-meta">' + camEsc(nos) + '</div>'
+        + '<button type="button" onclick="tabRestoreHistory(' + idx + ')">キューに戻す（箱変更などの再登録用）</button></div>';
+    }).join('');
+  }
+  document.getElementById('historyOverlay').style.display = 'flex';
+}
+function tabRestoreHistory(idx) {
+  const h = tabLoadHistory();
+  const b = h[idx];
+  if (!b) return;
+  if (tabRegistering) return;
+  tabItems = b.items.map(function(s) {
+    return { id: tabNewId(), source: 'restored', status: 'done', image: '', text: '', results: [s.sel], selIndex: 0, qtyChoice: s.qty, detectedQty: null, checked: false, expanded: false, showCands: false, showAllCands: false, error: '', qr: false, qrSeibanMismatch: '' };
+  });
+  tabExitBoxPhase();
+  document.getElementById('historyOverlay').style.display = 'none';
+  setLog('履歴から ' + tabItems.length + '件をキューに戻しました。チェックを入れて箱登録へ進んでください。');
+  tabRender();
+}
+
+// ---------- 撮影・検索 ----------
+const video = document.getElementById('cam');
+let videoTrack = null;
+let torchOn = false, torchSupported = false;
+let camRunning = false, camStarting = false, camStoppedByHidden = false, camClosedByUser = false;
+
+async function startCamera(isRestart) {
+  if (camRunning || camStarting) return;
+  camStarting = true;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    video.srcObject = stream;
+    videoTrack = stream.getVideoTracks()[0];
+    const caps = (videoTrack && videoTrack.getCapabilities) ? videoTrack.getCapabilities() : {};
+    if (caps.torch) { torchSupported = true; document.getElementById('torchBtn').style.display = ''; }
+    await video.play();
+    camRunning = true;
+    if (tabPhase !== 'box') document.getElementById('shutterBtn').disabled = false;
+    setLog(isRestart ? 'カメラを再開しました。' : 'カメラ起動中です。同じZ番号の物を続けて撮影してください。箱のQRは最後に読み取ります。');
+    startQrLoop();
+  } catch (e) {
+    setLog('カメラを起動できませんでした: ' + (e && e.message ? e.message : e));
+  } finally { camStarting = false; }
+}
+function stopCamera() {
+  stopQrLoop();
+  if (video.srcObject) { video.srcObject.getTracks().forEach(function(t) { t.stop(); }); video.srcObject = null; }
+  videoTrack = null;
+  camRunning = false;
+  torchOn = false;
+  const tb = document.getElementById('torchBtn');
+  if (tb) tb.textContent = '🔦 ライト ON';
+  document.getElementById('shutterBtn').disabled = true;
+}
+document.getElementById('torchBtn').addEventListener('click', async function() {
+  if (!videoTrack || !torchSupported) return;
+  try {
+    torchOn = !torchOn;
+    await videoTrack.applyConstraints({ advanced: [{ torch: torchOn }] });
+    this.textContent = torchOn ? '🔦 ライト OFF' : '🔦 ライト ON';
+  } catch (e) {}
+});
+document.getElementById('closeBtn').addEventListener('click', function() {
+  camClosedByUser = true;
+  stopCamera();
+  setLog('カメラを終了しました。このタブを閉じてください。');
+  try { window.close(); } catch (e) {}
+});
+document.addEventListener('visibilitychange', function() {
+  if (document.hidden) {
+    if (camRunning) { camStoppedByHidden = true; stopCamera(); }
+  } else {
+    if (camStoppedByHidden && !camClosedByUser) { camStoppedByHidden = false; startCamera(true); }
+    else if (camRunning && video.paused) { video.play().catch(function() {}); }
+  }
+});
+
+function takeShot() {
+  if (tabPhase === 'box') { setLog('箱登録中です。撮影に戻る場合は「撮影に戻る」を押してください。'); return; }
+  if (!camRunning || !video.videoWidth) { setLog('カメラの準備中です。少し待って撮影してください。'); return; }
+  if (!getSeiban()) {
+    tabConfirm('製番が設定されていません。\n上の製番欄から対象の製番を選んでください。', '設定する').then(function() {
+      document.getElementById('sheetInput').focus();
+    });
+    return;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+  const flash = document.getElementById('flash');
+  flash.style.opacity = '0.85';
+  setTimeout(function() { flash.style.opacity = '0'; }, 130);
+  const item = { id: tabNewId(), source: 'photo', status: 'queued', image: dataUrl, text: '', results: [], selIndex: 0, qtyChoice: null, detectedQty: null, checked: false, expanded: true, showCands: false, showAllCands: false, error: '', qr: false, qrSeibanMismatch: '' };
+  tabItems.push(item);
+  setLog('撮影しました（キュー ' + tabItems.length + '件）。解析中…');
+  tabRender();
+  tabProcessLoop();
+}
+document.getElementById('shutterBtn').addEventListener('click', takeShot);
+document.getElementById('camWrap').addEventListener('click', function() { takeShot(); });
+
+async function tabProcessLoop() {
+  if (tabProcessing) return;
+  const item = tabItems.find(function(i) { return i.status === 'queued'; });
+  if (!item) return;
+  tabProcessing = true;
+  item.status = 'searching';
+  tabRender();
+  try {
+    const ocr = await camOcrImage(item.image);
+    if (!ocr.text) {
+      item.status = 'failed';
+      item.error = ocr.error || '文字を検出できませんでした。';
+    } else {
+      item.text = ocr.text;
+      const parsed = cam_parseQuery(ocr.text);
+      item.detectedQty = parsed.qty;
+      const data = await tabApi('search', { query: parsed.query, targetSheet: getSeiban(), targetBox: '', targetZNo: '' });
+      const results = data.results || [];
+      if (results.length) {
+        item.results = results;
+        item.selIndex = 0;
+        item.status = 'done';
+      } else {
+        item.status = 'nohit';
+      }
+    }
+  } catch (e) {
+    item.status = 'failed';
+    item.error = '検索に失敗しました: ' + (e && e.message ? e.message : e);
+  }
+  tabProcessing = false;
+  tabRender();
+  tabProcessLoop();
+}
+
+async function tabProcessQrItem(item) {
+  const pq = cam_parsePartQr(item.text);
+  if (!pq) { item.status = 'failed'; item.error = '部品QRの形式として読み取れませんでした。'; tabRender(); return; }
+  item.qrSeibanMismatch = (pq.seiban && getSeiban() && pq.seiban !== getSeiban()) ? pq.seiban : '';
+  try {
+    const data = await tabApi('qrsearch', { seiban: pq.seiban || getSeiban(), drawingNo: pq.drawingNo || '', unitNo: pq.unitNo || '', partNo: pq.partNo || '' });
+    const matches = data.matches || [];
+    const others = data.others || [];
+    if (matches.length) {
+      item.results = matches;
+      item.selIndex = 0;
+      item.status = 'done';
+    } else if (others.length) {
+      item.status = 'nohit';
+      item.error = 'この図番は「' + (others[0].sheetName || '') + '」のシートにあります。';
+    } else {
+      item.status = 'nohit';
+    }
+  } catch (e) {
+    item.status = 'failed';
+    item.error = '検索に失敗しました: ' + (e && e.message ? e.message : e);
+  }
+  tabRender();
+}
+
+// ---------- QR 自動検出 ----------
+let qrTimer = null, qrDetector = null, qrMode = '', lastQrValue = '', lastQrAt = 0, jsqrLoading = false;
+function tabQrHandle(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return;
+  const now = Date.now();
+  if (text === lastQrValue && now - lastQrAt < 3500) return;
+  lastQrValue = text;
+  lastQrAt = now;
+  const boxMatch = text.match(/^箱識別コード\s+(.+)$/);
+  if (boxMatch) {
+    const box = boxMatch[1].trim();
+    if (tabPhase === 'box') tabBoxScanned(box);
+    else setLog('箱 ' + box + ' : 先に全てのカードにチェックを入れてください。');
+    return;
+  }
+  if (tabPhase === 'box') { setLog('箱登録中です。箱のQRを映してください。'); return; }
+  const pq = cam_parsePartQr(text);
+  if (!pq) { setLog('専用形式以外のQRのため無視しました: ' + text.slice(0, 40)); return; }
+  if (!getSeiban()) { setLog('先に製番を設定してください。'); return; }
+  const item = { id: tabNewId(), source: 'qr', status: 'searching', image: '', text: text, results: [], selIndex: 0, qtyChoice: null, detectedQty: null, checked: false, expanded: true, showCands: false, showAllCands: false, error: '', qr: true, qrSeibanMismatch: '' };
+  tabItems.push(item);
+  setLog('部品QRをキューに入れました。検索中…');
+  tabRender();
+  tabProcessQrItem(item);
+}
+function startQrLoop() {
+  if (qrTimer) return;
+  if ('BarcodeDetector' in window) {
+    try { qrDetector = new BarcodeDetector({ formats: ['qr_code'] }); qrMode = 'native'; } catch (e) { qrDetector = null; }
+  }
+  if (!qrDetector && !jsqrLoading) {
+    jsqrLoading = true;
+    const s = document.createElement('script');
+    s.src = 'js/jsQR.min.js';
+    s.onload = function() { qrMode = 'jsqr'; };
+    document.head.appendChild(s);
+  }
+  const canvas = document.createElement('canvas');
+  qrTimer = setInterval(async function() {
+    if (!camRunning || !video.videoWidth) return;
+    try {
+      if (qrDetector) {
+        const codes = await qrDetector.detect(video);
+        if (codes && codes.length) tabQrHandle(codes[0].rawValue);
+      } else if (qrMode === 'jsqr' && window.jsQR) {
+        const scale = Math.min(1, 640 / video.videoWidth);
+        canvas.width = Math.round(video.videoWidth * scale);
+        canvas.height = Math.round(video.videoHeight * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = window.jsQR(img.data, img.width, img.height);
+        if (code && code.data) tabQrHandle(code.data);
+      }
+    } catch (e) {}
+  }, 450);
+}
+function stopQrLoop() { if (qrTimer) { clearInterval(qrTimer); qrTimer = null; } }
+
+// ---------- 製番・帯の操作 ----------
+async function tabLoadSheets() {
+  const input = document.getElementById('sheetInput');
+  const saved = localStorage.getItem(SHEET_KEY) || '';
+  if (saved) input.value = saved;
+  try {
+    const data = await tabApi('sheets', {});
+    const sheets = data.sheets || [];
+    const listEl = document.getElementById('sheetList');
+    listEl.innerHTML = sheets.map(function(n) { return '<button type="button" data-sheet="' + camEsc(n) + '">' + camEsc(n) + '</button>'; }).join('');
+    listEl.querySelectorAll('button').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        input.value = btn.getAttribute('data-sheet');
+        localStorage.setItem(SHEET_KEY, input.value);
+        listEl.style.display = 'none';
+        setLog('製番を ' + input.value + ' に設定しました。');
+      });
+    });
+    if (saved && sheets.length && sheets.indexOf(saved) === -1) {
+      input.value = '';
+      localStorage.removeItem(SHEET_KEY);
+    }
+  } catch (e) {}
+  if (!input.value) setLog('製番が設定されていません。上の製番欄から選んでください。');
+}
+document.getElementById('sheetInput').addEventListener('change', function() {
+  const v = this.value.trim();
+  if (v) localStorage.setItem(SHEET_KEY, v);
+  else localStorage.removeItem(SHEET_KEY);
+});
+document.getElementById('sheetListBtn').addEventListener('click', function(e) {
+  e.stopPropagation();
+  const el = document.getElementById('sheetList');
+  el.style.display = el.style.display === 'none' ? '' : 'none';
+});
+document.getElementById('menuBtn').addEventListener('click', function(e) {
+  e.stopPropagation();
+  const el = document.getElementById('menuList');
+  el.style.display = el.style.display === 'none' ? '' : 'none';
+});
+document.addEventListener('click', function() {
+  document.getElementById('menuList').style.display = 'none';
+  document.getElementById('sheetList').style.display = 'none';
+});
+document.getElementById('toGasBtn').addEventListener('click', function() {
+  try { window.close(); } catch (e) {}
+  setTimeout(function() { location.href = TAB_GAS_URL; }, 350);
+});
+
+// ---------- 初期化 ----------
+tabRender();
+tabLoadSheets();
+startCamera(false);
+
+</script>
+</body>
+</html>
