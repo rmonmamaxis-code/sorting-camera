@@ -36,7 +36,7 @@
   #camWrap { position: relative; width: 100%; max-width: 900px; margin: 0 auto; touch-action: manipulation; cursor: pointer; }
   #cam { width: 100%; border-radius: 8px; background: #000; display: block; }
   #camFrame { position: absolute; left: 6%; top: 8%; width: 88%; height: 84%; border: 3px solid rgba(255,255,255,0.85); border-radius: 8px; pointer-events: none; }
-  #boxFrame { position: absolute; left: 30%; top: 22%; width: 40%; height: 56%; border: 4px solid #ffca28; border-radius: 8px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(0,0,0,0.35); }
+  #boxFrame { position: absolute; left: 30%; top: 22%; width: 40%; height: 56%; border: 4px solid #ffca28; border-radius: 8px; pointer-events: none; }
   #flash { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #fff; opacity: 0; pointer-events: none; transition: opacity 0.15s; border-radius: 8px; }
   #camBtnBar { display: flex; gap: 6px; width: 100%; max-width: 900px; margin: 10px auto 0; }
   #camBtnBar button { flex: 1; height: 56px; font-size: 16px; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; color: #fff; background: #546e7a; padding: 0 4px; }
@@ -560,6 +560,7 @@ function tabSetQty(id, v) {
 function tabDelete(id) {
   if (tabRegistering) return;
   tabItems = tabItems.filter(function(i) { return i.id !== id; });
+  if (!tabItems.length && tabPhase === 'box') tabExitBoxPhase();
   tabUpdatePhase();
   tabRender();
 }
@@ -575,14 +576,13 @@ function tabCheck(id, checked) {
 function tabUpdatePhase() {
   const allChecked = tabItems.length > 0 && tabItems.every(function(i) { return i.checked; });
   if (allChecked && tabPhase === 'shoot') tabEnterBoxPhase();
-  else if (!allChecked && tabPhase === 'box' && !tabRegistering) tabExitBoxPhase();
+  // 箱フェーズ中にチェックが外れたり撮影が増えても、フェーズは自動で終わらない。
 }
 function tabEnterBoxPhase() {
   tabPhase = 'box';
   tabBoxCandidate = null;
   document.getElementById('boxFrame').style.display = '';
-  document.getElementById('shutterBtn').disabled = true;
-  setLog('全てにチェックがつきました。箱のQRをカメラ中央の枠に映してください。');
+  setLog('全てにチェックがつきました。箱のQRを枠に映してください（撮影も続けられます）。');
   tabRenderBanner();
 }
 function tabExitBoxPhase() {
@@ -606,12 +606,14 @@ function tabRenderBanner() {
       + '<button type="button" id="boxRegisterBtn" onclick="tabRegisterBatch()">この箱で登録する</button>'
       + '<button type="button" id="boxBackBtn" onclick="tabClearBoxCandidate()">別の箱にする</button></div>';
   } else {
-    b.innerHTML = '<div class="bb-title">📦 箱登録: 箱のQRをカメラ中央の枠に映してください</div><div class="bb-chip"><button type="button" id="boxNoBoxBtn" onclick="tabRegisterNoBox()">箱なしで登録する</button><button type="button" id="boxBackBtn" onclick="tabBackToShoot()">撮影に戻る</button></div>';
+    const unchecked = tabItems.filter(function(i) { return !i.checked; }).length;
+    b.innerHTML = '<div class="bb-title">📦 箱登録: 箱のQRをカメラ中央の枠に映してください</div>' + (unchecked ? '<div>未チェックのカードが ' + unchecked + ' 件あります。登録されるのはチェック済みの物だけです。</div>' : '') + '<div class="bb-chip"><button type="button" id="boxNoBoxBtn" onclick="tabRegisterNoBox()">箱なしで登録する</button><button type="button" id="boxBackBtn" onclick="tabBackToShoot()">撮影に戻る</button></div>';
   }
 }
 function tabClearBoxCandidate() { tabBoxCandidate = null; tabRenderBanner(); }
 function tabBackToShoot() {
-  tabItems.forEach(function(i) { i.checked = false; });
+  // チェックの進捗は消さない（2026-11-30）。戻ってもう一度全てにチェックが
+  // ついた状態になれば、箱登録フェーズへ入り直す。
   tabExitBoxPhase();
   tabRender();
 }
@@ -765,7 +767,7 @@ async function startCamera(isRestart) {
     if (caps.torch) { torchSupported = true; document.getElementById('torchBtn').style.display = ''; }
     await video.play();
     camRunning = true;
-    if (tabPhase !== 'box') document.getElementById('shutterBtn').disabled = false;
+    document.getElementById('shutterBtn').disabled = false;
     setLog(isRestart ? 'カメラを再開しました。' : 'カメラ起動中です。同じZ番号の物を続けて撮影してください。箱のQRは最後に読み取ります。');
     startQrLoop();
   } catch (e) {
@@ -806,7 +808,6 @@ document.addEventListener('visibilitychange', function() {
 });
 
 function takeShot() {
-  if (tabPhase === 'box') { setLog('箱登録中です。撮影に戻る場合は「撮影に戻る」を押してください。'); return; }
   if (!camRunning || !video.videoWidth) { setLog('カメラの準備中です。少し待って撮影してください。'); return; }
   if (!getSeiban()) {
     tabConfirm('製番が設定されていません。\n上の製番欄から対象の製番を選んでください。', '設定する').then(function() {
@@ -907,7 +908,6 @@ function tabQrHandle(raw) {
     else setLog('箱 ' + box + ' : 先に全てのカードにチェックを入れてください。');
     return;
   }
-  if (tabPhase === 'box') { setLog('箱登録中です。箱のQRを映してください。'); return; }
   const pq = cam_parsePartQr(text);
   if (!pq) { setLog('専用形式以外のQRのため無視しました: ' + text.slice(0, 40)); return; }
   if (!getSeiban()) { setLog('先に製番を設定してください。'); return; }
