@@ -5,6 +5,8 @@
      OCR（Stage 11 の2パス）はこのページ内で行い、検索・登録・取消は ver.X の exec URL へ
      直接 fetch POST する（doPost）。GAS タブがバックグラウンド／閉じていても進む。
      直接つながらない場合のみ、元のアプリ（GAS タブ）への postMessage 経由へフォールバックする。
+     2026-11-30 行き先取得の暫定表示が固まったままにならないよう、12秒で強制解除する
+     保険と、展開し直したときに古い暫定表示を解除する回復処理を追加。
      2026-11-30 OCRタイムアウトを20秒→45秒に延長し、タイムアウト時は専用メッセージを出す。
      フォールバック送信は元画像そのまま（数MB）から最大2048pxに縮小して送る。
      2026-11-30 Vision APIのエラー応答を握りつぶさず、カードにエラー内容を表示する。
@@ -255,23 +257,47 @@ async function cam_refreshDest(item) {
   item.destKey = key;
   // ★ 行き先の取得中は「箱を確認中…」の暫定表示にする（2026-11-27）。
   item.destPending = true;
-  const pendBodyEl = document.getElementById('cam-detail-body-' + item.id);
-  if (pendBodyEl && item.expanded) pendBodyEl.innerHTML = camDetailBodyHtml(item);
+  item.destPendingAt = Date.now();
+  const pendToken = (item.destPendToken = (item.destPendToken || 0) + 1);
+  // ★ 保険（2026-11-30）: 取得応答が戻らず暫定表示が固まったままにならないよう、
+  // 12秒経っても終わっていなければ暫定表示を強制解除する。
+  if (item.destTimer) clearTimeout(item.destTimer);
+  item.destTimer = setTimeout(function() {
+    if (item.destPendToken === pendToken && item.destPending) {
+      item.destPending = false;
+      const el = document.getElementById('cam-detail-body-' + item.id);
+      if (el && item.expanded) el.innerHTML = camDetailBodyHtml(item);
+    }
+  }, 12000);
   try {
+    const pendBodyEl = document.getElementById('cam-detail-body-' + item.id);
+    if (pendBodyEl && item.expanded) pendBodyEl.innerHTML = camDetailBodyHtml(item);
     const data = await camApi('boxdest', { seiban: sheet, zNo: zNo, number: sel.number || '' });
+    if (item.destTimer) { clearTimeout(item.destTimer); item.destTimer = null; }
+    const stillPending = item.destPending && item.destPendToken === pendToken;
     item.destPending = false;
     item.dest = data.dest || null;
     // ★ 設定中の箱があればそれを優先する（2026-11-26）。無ければ行き先（部品単位→Z単位）。
-    if (!item.boxTouched) item.boxChoice = currentBox ? currentBox : ((item.dest && item.dest.box) ? item.dest.box : '');
+    // 強制解除済みのところへ遅れて届いた結果では、選択中の箱は書き換えない。
+    if (!item.boxTouched && stillPending) item.boxChoice = currentBox ? currentBox : ((item.dest && item.dest.box) ? item.dest.box : '');
     const summaryEl = document.getElementById('cam-summary-' + item.id);
     if (summaryEl) summaryEl.outerHTML = camSummaryHtml(item);
     const bodyEl = document.getElementById('cam-detail-body-' + item.id);
     if (bodyEl && item.expanded) bodyEl.innerHTML = camDetailBodyHtml(item);
   } catch (e) {
     // 行き先が引けないときは今の箱のまま。暫定表示だけ解除する。
+    if (item.destTimer) { clearTimeout(item.destTimer); item.destTimer = null; }
     item.destPending = false;
     const failBodyEl = document.getElementById('cam-detail-body-' + item.id);
     if (failBodyEl && item.expanded) failBodyEl.innerHTML = camDetailBodyHtml(item);
+  }
+}
+// ★ 回復処理（2026-11-30）: 暫定表示が12秒を超えて残っていたら、カードの開閉・
+// 候補の展開のタイミングで解除する（タイマーが止まる環境でも開き直せば直る）。
+function cam_clearStaleDestPending(item) {
+  if (item && item.destPending && item.destPendingAt && (Date.now() - item.destPendingAt > 12000)) {
+    item.destPending = false;
+    if (item.destTimer) { clearTimeout(item.destTimer); item.destTimer = null; }
   }
 }
 // エラーの中身を短く表示するための整形（2026-11-20: 汎用メッセージで握りつぶさない）。
@@ -1268,6 +1294,7 @@ function camCandListHtml(item) {
 function camToggleCands(id) {
   const item = camFind(id);
   if (!item) return;
+  cam_clearStaleDestPending(item);
   item.showCands = !item.showCands;
   if (!item.showCands) item.showAllCands = false;
   const y = window.scrollY;
@@ -1341,6 +1368,7 @@ function renderCamCard(id) {
 function camToggle(id) {
   const item = camFind(id);
   if (!item) return;
+  cam_clearStaleDestPending(item);
   item.expanded = !item.expanded;
   renderCamCard(id);
 }
