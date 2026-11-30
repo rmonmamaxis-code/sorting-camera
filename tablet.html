@@ -50,6 +50,7 @@
   #boxBanner .bb-chip { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   #boxBanner button { font-size: 15px; font-weight: bold; padding: 10px 14px; border: none; border-radius: 8px; cursor: pointer; }
   #boxRegisterBtn { background: #2e7d32; color: #fff; flex: 1; }
+  #boxNoBoxBtn { background: #546e7a; color: #fff; }
   #boxBackBtn { background: #eceff1; color: #37474f; }
   /* キューのカード */
   .tcard { background: #fff; color: #263238; border-radius: 8px; padding: 8px; margin-bottom: 8px; border-left: 6px solid #00897b; }
@@ -605,7 +606,7 @@ function tabRenderBanner() {
       + '<button type="button" id="boxRegisterBtn" onclick="tabRegisterBatch()">この箱で登録する</button>'
       + '<button type="button" id="boxBackBtn" onclick="tabClearBoxCandidate()">別の箱にする</button></div>';
   } else {
-    b.innerHTML = '<div class="bb-title">📦 箱登録: 箱のQRをカメラ中央の枠に映してください</div><div class="bb-chip"><button type="button" id="boxBackBtn" onclick="tabBackToShoot()">撮影に戻る</button></div>';
+    b.innerHTML = '<div class="bb-title">📦 箱登録: 箱のQRをカメラ中央の枠に映してください</div><div class="bb-chip"><button type="button" id="boxNoBoxBtn" onclick="tabRegisterNoBox()">箱なしで登録する</button><button type="button" id="boxBackBtn" onclick="tabBackToShoot()">撮影に戻る</button></div>';
   }
 }
 function tabClearBoxCandidate() { tabBoxCandidate = null; tabRenderBanner(); }
@@ -638,9 +639,17 @@ async function tabBoxScanned(box) {
   tabRenderBanner();
 }
 
-async function tabRegisterBatch() {
-  if (tabRegistering || !tabBoxCandidate) return;
-  const box = tabBoxCandidate.box;
+function tabRegisterNoBox() {
+  if (tabRegistering) return;
+  tabBoxCandidate = null;
+  tabRegisterBatch('');
+}
+async function tabRegisterBatch(box) {
+  if (tabRegistering) return;
+  if (box == null) {
+    if (!tabBoxCandidate) return;
+    box = tabBoxCandidate.box;
+  }
   tabRegistering = true;
   tabRenderBanner();
   let forceZ = false, forceBoxAdd = false;
@@ -687,7 +696,7 @@ async function tabRegisterBatch() {
   if (doneCount > 0) tabSaveHistory(box, snapshots);
   if (!tabItems.length) {
     tabExitBoxPhase();
-    setLog('✅ 登録が完了しました（' + doneCount + '件・箱 ' + box + '）。キューを空にしました。');
+    setLog('✅ 登録が完了しました（' + doneCount + '件・' + (box ? '箱 ' + box : '箱なし') + '）。キューを空にしました。');
   } else {
     setLog(doneCount + '件を登録しました。残り ' + tabItems.length + '件はキューに残っています。');
     tabExitBoxPhase();
@@ -718,7 +727,7 @@ function tabShowHistory() {
       const d = new Date(b.time);
       const when = d.toLocaleDateString('ja-JP') + ' ' + d.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
       const nos = b.items.slice(0, 3).map(function(s) { return s.sel.number; }).join('、') + (b.items.length > 3 ? ' ほか' : '');
-      return '<div class="h-item"><div><b>' + camEsc(when) + '</b> ／ ' + camEsc(b.seiban || '') + ' ／ 箱 ' + camEsc(b.box || '') + ' ／ ' + b.items.length + '件</div>'
+      return '<div class="h-item"><div><b>' + camEsc(when) + '</b> ／ ' + camEsc(b.seiban || '') + ' ／ ' + (b.box ? '箱 ' + camEsc(b.box) : '箱なし') + ' ／ ' + b.items.length + '件</div>'
         + '<div class="h-meta">' + camEsc(nos) + '</div>'
         + '<button type="button" onclick="tabRestoreHistory(' + idx + ')">キューに戻す（箱変更などの再登録用）</button></div>';
     }).join('');
