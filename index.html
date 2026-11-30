@@ -2043,6 +2043,10 @@ document.addEventListener('click', function() {
 });
 
 camApplyBoxQrMode();
+// GASを温めておく（初回の立ち上がり待ちを減らす。失敗しても無視する）
+function camWarmup() { camApi('ping').catch(function() {}); }
+camWarmup();
+setInterval(function() { if (!document.hidden) camWarmup(); }, 4 * 60 * 1000);
 startCamera();
 </script>
 </body>

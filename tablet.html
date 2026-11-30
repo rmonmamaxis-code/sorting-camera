@@ -476,7 +476,7 @@ let tabItems = [];
 let tabPhase = 'shoot'; // 'shoot' | 'box'
 let tabBoxCandidate = null; // {box, info}
 let tabRegistering = false;
-let tabProcessing = false;
+let tabProcessingCount = 0;
 let tabIdSeq = 0;
 function tabNewId() { return 't' + (++tabIdSeq) + '_' + Date.now().toString(36); }
 function tabFind(id) { return tabItems.find(function(i) { return i.id === id; }); }
@@ -718,42 +718,55 @@ async function tabRegisterBatch(box) {
   let forceZ = false, forceBoxAdd = false;
   let doneCount = 0;
   const snapshots = [];
-  const targets = tabItems.filter(function(i) { return i.checked; });
-  for (const item of targets) {
+  // 一括登録: チェック済みを1回の通信でまとめて送る。確認やエラーで止まったら、
+  // 完了分を取り込んでから確認を取り、残りを再送する（個別登録と同じ意味）。
+  let pending = tabItems.filter(function(i) { return i.checked; }).map(function(item) {
     const sel = tabSel(item);
-    if (!sel) continue;
+    if (!sel) return null;
     const qty = item.qtyChoice != null ? item.qtyChoice : Math.max(0, sel.orderCount - sel.checkCount);
-    const beforeCheck = sel.checkCount;
+    return { item: item, sel: sel, qty: qty, beforeCheck: sel.checkCount };
+  }).filter(Boolean);
+  let aborted = false;
+  while (pending.length && !aborted) {
+    let data;
     try {
-      let data = null;
-      for (let attempt = 0; attempt < 4; attempt++) {
-        data = await tabApi('register', { sheetName: sel.sheetName, rowIndex: sel.rowIndex, addQty: qty, box: box, orderKey: sel.orderKey || null, forceZ: forceZ, forceBoxAdd: forceBoxAdd });
-        if (data && data.boxAddConfirm) {
-          const bx = data.boxAddConfirm.box;
-          const s1 = await tabConfirm('この箱（' + bx + '）は箱番号管理表に登録されていません。', '次へ');
-          const s2 = s1 && await tabConfirm('箱番号管理表に「' + bx + '」を追加して、このまま登録しますか？', '追加して登録');
-          if (!s2) { item.error = '登録をやめました（箱が管理表に未登録です）。'; throw new Error('__cancel__'); }
-          forceBoxAdd = true;
-          continue;
-        }
-        if (data && data.zConfirm) {
-          const zc = data.zConfirm;
-          const ok = await tabConfirm('この箱には ' + zc.boxZNos.join('、') + ' の物が入っています。\n' + zc.itemZNo + ' の物を同じ箱に登録しますか？', '登録する');
-          if (!ok) { item.error = '登録をやめました（箱のZ番号が違います）。'; throw new Error('__cancel__'); }
-          forceZ = true;
-          continue;
-        }
-        break;
-      }
-      if (data && typeof data.checkCount === 'number') sel.checkCount = data.checkCount;
-      snapshots.push({ sel: { sheetName: sel.sheetName, rowIndex: sel.rowIndex, orderKey: sel.orderKey || null, number: sel.number, unitNo: sel.unitNo || '', name: sel.name, model: sel.model, displayModel: sel.displayModel, checkCount: beforeCheck, orderCount: sel.orderCount }, qty: qty });
-      tabItems = tabItems.filter(function(i) { return i.id !== item.id; });
-      doneCount++;
-      tabRender();
+      data = await tabApi('registerbatch', {
+        box: box, forceZ: forceZ, forceBoxAdd: forceBoxAdd,
+        items: pending.map(function(p) { return { sheetName: p.sel.sheetName, rowIndex: p.sel.rowIndex, addQty: p.qty, orderKey: p.sel.orderKey || null }; })
+      });
     } catch (e) {
-      if (!item.error) item.error = '登録に失敗しました: ' + (e && e.message ? e.message : e);
+      // 通信自体の失敗: どこまで登録されたか分からないので、全てキューに残して知らせる
+      setLog('一括登録の通信に失敗しました。登録状況を確認してください: ' + (e && e.message ? e.message : e));
       break;
     }
+    const results = data.results || [];
+    for (let i = 0; i < results.length; i++) {
+      const p = pending[i];
+      if (!p) break;
+      if (typeof results[i].checkCount === 'number') p.sel.checkCount = results[i].checkCount;
+      snapshots.push({ sel: { sheetName: p.sel.sheetName, rowIndex: p.sel.rowIndex, orderKey: p.sel.orderKey || null, number: p.sel.number, unitNo: p.sel.unitNo || '', name: p.sel.name, model: p.sel.model, displayModel: p.sel.displayModel, checkCount: p.beforeCheck, orderCount: p.sel.orderCount }, qty: p.qty });
+      tabItems = tabItems.filter(function(x) { return x.id !== p.item.id; });
+      doneCount++;
+    }
+    pending = pending.slice(results.length);
+    if (!pending.length) break;
+    const stopItem = pending[0].item;
+    if (data.boxAddConfirm) {
+      const bx = data.boxAddConfirm.box;
+      const s1 = await tabConfirm('この箱（' + bx + '）は箱番号管理表に登録されていません。', '次へ');
+      const s2 = s1 && await tabConfirm('箱番号管理表に「' + bx + '」を追加して、このまま登録しますか？', '追加して登録');
+      if (!s2) { stopItem.error = '登録をやめました（箱が管理表に未登録です）。'; aborted = true; }
+      else forceBoxAdd = true;
+    } else if (data.zConfirm) {
+      const zc = data.zConfirm;
+      const okc = await tabConfirm('この箱には ' + zc.boxZNos.join('、') + ' の物が入っています。\n' + zc.itemZNo + ' の物を同じ箱に登録しますか？', '登録する');
+      if (!okc) { stopItem.error = '登録をやめました（箱のZ番号が違います）。'; aborted = true; }
+      else forceZ = true;
+    } else {
+      stopItem.error = '登録に失敗しました: ' + (data.error || '不明なエラー');
+      aborted = true;
+    }
+    tabRender();
   }
   tabRegistering = false;
   if (doneCount > 0) tabSaveHistory(box, snapshots);
@@ -767,7 +780,6 @@ async function tabRegisterBatch(box) {
   }
   tabRender();
 }
-
 // ---------- 履歴 ----------
 function tabLoadHistory() {
   try { return JSON.parse(localStorage.getItem(TAB_HISTORY_KEY) || '[]'); } catch (e) { return []; }
@@ -890,16 +902,25 @@ function takeShot() {
   tabRender();
   tabProcessLoop();
 }
+// GASを温めておく（初回の立ち上がり待ちを減らす。失敗しても無視する）
+function tabWarmup() { tabApi('ping').catch(function() {}); }
+tabWarmup();
+setInterval(function() { if (!document.hidden) tabWarmup(); }, 4 * 60 * 1000);
 document.getElementById('shutterBtn').addEventListener('click', takeShot);
 document.getElementById('camWrap').addEventListener('click', function() { takeShot(); });
 
-async function tabProcessLoop() {
-  if (tabProcessing) return;
-  const item = tabItems.find(function(i) { return i.status === 'queued'; });
-  if (!item) return;
-  tabProcessing = true;
-  item.status = 'searching';
+const TAB_MAX_PARALLEL = 3;
+function tabProcessLoop() {
+  while (tabProcessingCount < TAB_MAX_PARALLEL) {
+    const item = tabItems.find(function(i) { return i.status === 'queued'; });
+    if (!item) break;
+    item.status = 'searching';
+    tabProcessingCount++;
+    tabProcessOne(item);
+  }
   tabRender();
+}
+async function tabProcessOne(item) {
   try {
     const ocr = await camOcrImage(item.image);
     if (!ocr.text) {
@@ -923,7 +944,7 @@ async function tabProcessLoop() {
     item.status = 'failed';
     item.error = '検索に失敗しました: ' + (e && e.message ? e.message : e);
   }
-  tabProcessing = false;
+  tabProcessingCount--;
   tabRender();
   tabProcessLoop();
 }
@@ -933,7 +954,7 @@ async function tabProcessQrItem(item) {
   if (!pq) { item.status = 'failed'; item.error = '部品QRの形式として読み取れませんでした。'; tabRender(); return; }
   item.qrSeibanMismatch = (pq.seiban && getSeiban() && pq.seiban !== getSeiban()) ? pq.seiban : '';
   try {
-    const data = await tabApi('qrsearch', { seiban: pq.seiban || getSeiban(), drawingNo: pq.drawingNo || '', unitNo: pq.unitNo || '', partNo: pq.partNo || '' });
+    const data = await tabApi('qrsearch', { seiban: pq.seiban || getSeiban(), drawingNo: pq.drawingNo || '', unitNo: pq.unitNo || '', partNo: pq.partNo || '', skipDest: true });
     const matches = data.matches || [];
     const others = data.others || [];
     if (matches.length) {
