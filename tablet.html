@@ -116,7 +116,7 @@
 <body>
 <div id="band">
   <div class="band-row">
-  <div class="band-title">📷 タブレット用連続撮影（試験的）</div>
+  <div class="band-title">タブレット用連続撮影（試験的）</div>
   <div id="sheetCtl">
     <label for="sheetInput">製番</label>
     <input id="sheetInput" type="text" placeholder="製番を設定">
@@ -148,9 +148,9 @@
       <div id="flash"></div>
     </div>
     <div id="camBtnBar">
-      <button id="shutterBtn" type="button" disabled>📷 撮影</button>
-      <button id="qrModeBtn" type="button">🔳 QR読取</button>
-      <button id="torchBtn" type="button" style="display:none">🔦 ライト ON</button>
+      <button id="shutterBtn" type="button" disabled>撮影</button>
+      <button id="qrModeBtn" type="button">QR読取</button>
+      <button id="torchBtn" type="button" style="display:none">ライト ON</button>
     </div>
     <div id="log">カメラを起動しています…</div>
     <div id="reserved">（今後の機能追加用）</div>
@@ -578,7 +578,7 @@ function tabRender() {
         + (item.qrSeibanMismatch ? ' <span class="t-zdiff">⚠ 製番違い（' + camEsc(item.qrSeibanMismatch) + '）</span>' : '')
         + (sel.checkCount > 0 ? ' ／ <span style="color:#2e7d32; font-weight:bold;">✓ 登録済</span>' : '')
         + '</div>'
-        + (sel.checkCount > 0 ? '<div class="t-box">📦 登録先: ' + camEsc(tabBoxInfoText(sel.boxInfo)) + '</div>' : '');
+        + (sel.checkCount > 0 ? '<div class="t-box">登録先: ' + camEsc(tabBoxInfoText(sel.boxInfo)) + '</div>' : '');
     } else if (item.status === 'nohit') {
       html += '<div class="t-sub">該当するデータが見つかりませんでした。カードを開いて候補を確認するか、削除してください。</div>';
     }
@@ -699,22 +699,22 @@ function tabRenderBanner() {
   if (tabRegistering) {
     if (tabBoxCandidate) {
       const info = tabBoxCandidate.info || {};
-      b.innerHTML = '<div class="bb-title">📦 箱が読み取れました（前の登録が終わるまで登録は押せません）</div><div class="bb-chip"><span>箱: <b>' + camEsc(tabBoxCandidate.box) + '</b>' + (info.label ? ' ' + camEsc(info.label) : '') + '</span>'
+      b.innerHTML = '<div class="bb-title">箱が読み取れました（前の登録が終わるまで登録は押せません）</div><div class="bb-chip"><span>箱: <b>' + camEsc(tabBoxCandidate.box) + '</b>' + (info.label ? ' ' + camEsc(info.label) : '') + '</span>'
         + '<button type="button" disabled>登録中…</button>'
         + '<button type="button" id="boxBackBtn" onclick="tabClearBoxCandidate()">別の箱にする</button></div>';
     } else {
-      b.innerHTML = '<div class="bb-title">⏳ 前の登録中です。終わるまで次の登録はできません（撮影・チェック・箱読み取りは続けられます）</div><div class="bb-chip"><button type="button" id="boxBackBtn" onclick="tabBackToShoot()">撮影に戻る</button></div>';
+      b.innerHTML = '<div class="bb-title">前の登録中です。終わるまで次の登録はできません（撮影・チェック・箱読み取りは続けられます）</div><div class="bb-chip"><button type="button" id="boxBackBtn" onclick="tabBackToShoot()">撮影に戻る</button></div>';
     }
     return;
   }
   if (tabBoxCandidate) {
     const info = tabBoxCandidate.info || {};
-    b.innerHTML = '<div class="bb-title">📦 箱が読み取れました</div><div class="bb-chip"><span>箱: <b>' + camEsc(tabBoxCandidate.box) + '</b>' + (info.label ? ' ' + camEsc(info.label) : '') + '</span>'
+    b.innerHTML = '<div class="bb-title">箱が読み取れました</div><div class="bb-chip"><span>箱: <b>' + camEsc(tabBoxCandidate.box) + '</b>' + (info.label ? ' ' + camEsc(info.label) : '') + '</span>'
       + '<button type="button" id="boxRegisterBtn" onclick="tabRegisterBatch()">この箱で登録する</button>'
       + '<button type="button" id="boxBackBtn" onclick="tabClearBoxCandidate()">別の箱にする</button></div>';
   } else {
     const unchecked = tabItems.filter(function(i) { return !i.checked; }).length;
-    b.innerHTML = '<div class="bb-title">📦 箱登録: 箱のQRをカメラ中央の枠に映してください</div>' + (unchecked ? '<div>未チェックのカードが ' + unchecked + ' 件あります。登録されるのはチェック済みの物だけです。</div>' : '') + '<div class="bb-chip"><button type="button" id="boxNoBoxBtn" onclick="tabRegisterNoBox()">箱なしで登録する</button><button type="button" id="boxBackBtn" onclick="tabBackToShoot()">撮影に戻る</button></div>';
+    b.innerHTML = '<div class="bb-title">箱登録: 箱のQRをカメラ中央の枠に映してください</div>' + (unchecked ? '<div>未チェックのカードが ' + unchecked + ' 件あります。登録されるのはチェック済みの物だけです。</div>' : '') + '<div class="bb-chip"><button type="button" id="boxNoBoxBtn" onclick="tabRegisterNoBox()">箱なしで登録する</button><button type="button" id="boxBackBtn" onclick="tabBackToShoot()">撮影に戻る</button></div>';
   }
 }
 function tabClearBoxCandidate() { tabBoxCandidate = null; tabRenderBanner(); }
@@ -843,7 +843,7 @@ async function tabRunRegJob(job) {
   }
   if (job.doneCount > 0) tabSaveHistory(job.box, snapshots);
   tabRegistering = false;
-  if (job.state === 'done') setLog('✅ 一括登録が完了しました（' + job.doneCount + '件・' + (job.box ? '箱 ' + job.box : '箱なし') + '）。');
+  if (job.state === 'done') setLog('✓ 一括登録が完了しました（' + job.doneCount + '件・' + (job.box ? '箱 ' + job.box : '箱なし') + '）。');
   else setLog('⚠ 登録が途中で止まりました（完了 ' + job.doneCount + '件）。' + job.message);
   if (job.state === 'done') {
     // 完了した登録ブロックは残さない（少しだけ見せて自動で片付ける）
@@ -865,14 +865,14 @@ function tabRegJobHtml() {
   const total = job.entries.length;
   const boxLabel = job.box ? '箱 ' + camEsc(job.box) : '箱なし';
   let head;
-  if (job.state === 'registering') head = '⏳ 登録中… ' + job.doneCount + ' / ' + total + ' 件（' + boxLabel + '）';
-  else if (job.state === 'done') head = '✅ 登録完了 ' + job.doneCount + ' / ' + total + ' 件（' + boxLabel + '）';
+  if (job.state === 'registering') head = '登録中… ' + job.doneCount + ' / ' + total + ' 件（' + boxLabel + '）';
+  else if (job.state === 'done') head = '✓ 登録完了 ' + job.doneCount + ' / ' + total + ' 件（' + boxLabel + '）';
   else head = '⚠ 登録が途中で止まりました（完了 ' + job.doneCount + ' / ' + total + ' 件・' + boxLabel + '）';
   let html = '<div class="regjob"><div class="regjob-head" onclick="tabToggleRegJob()"><span>' + head + '</span><span>' + (job.expanded ? '▲' : '▼') + '</span></div>';
   if (job.message) html += '<div class="regjob-msg">' + camEsc(job.message) + '</div>';
   if (job.expanded) {
     html += job.entries.map(function(e) {
-      const st = e.status === 'done' ? '✅ 完了' : (e.status === 'sending' ? '⏳ 登録中' : (e.error ? '⚠ ' + camEsc(e.error) : '… 待ち'));
+      const st = e.status === 'done' ? '✓ 完了' : (e.status === 'sending' ? '登録中' : (e.error ? '⚠ ' + camEsc(e.error) : '… 待ち'));
       return '<div class="regjob-row"><span>' + camEsc(e.sel.number || '') + ' ×' + e.qty + '</span><span>' + st + '</span></div>';
     }).join('');
   }
@@ -953,20 +953,20 @@ function stopCamera() {
   camRunning = false;
   torchOn = false;
   const tb = document.getElementById('torchBtn');
-  if (tb) tb.textContent = '🔦 ライト ON';
+  if (tb) tb.textContent = 'ライト ON';
   document.getElementById('shutterBtn').disabled = true;
   tabQrModeOn = false;
   const qf = document.getElementById('qrFrame');
   if (qf) qf.style.display = 'none';
   const qb = document.getElementById('qrModeBtn');
-  if (qb) { qb.textContent = '🔳 QR読取'; qb.style.background = ''; qb.style.color = ''; }
+  if (qb) { qb.textContent = 'QR読取'; qb.style.background = ''; qb.style.color = ''; }
 }
 document.getElementById('torchBtn').addEventListener('click', async function() {
   if (!videoTrack || !torchSupported) return;
   try {
     torchOn = !torchOn;
     await videoTrack.applyConstraints({ advanced: [{ torch: torchOn }] });
-    this.textContent = torchOn ? '🔦 ライト OFF' : '🔦 ライト ON';
+    this.textContent = torchOn ? 'ライト OFF' : 'ライト ON';
   } catch (e) {}
 });
 document.getElementById('qrModeBtn').addEventListener('click', function() { tabToggleQrMode(); });
@@ -974,7 +974,7 @@ function tabToggleQrMode() {
   tabQrModeOn = !tabQrModeOn;
   document.getElementById('qrFrame').style.display = tabQrModeOn ? '' : 'none';
   const b = document.getElementById('qrModeBtn');
-  b.textContent = tabQrModeOn ? '🔳 QR読取 ON' : '🔳 QR読取';
+  b.textContent = tabQrModeOn ? 'QR読取 ON' : 'QR読取';
   b.style.background = tabQrModeOn ? '#f9a825' : '';
   b.style.color = tabQrModeOn ? '#fff' : '';
   setLog(tabQrModeOn ? 'QR読取モードです。部品QRを黄色い枠の中に入れてください。もう一度押すと終了します。' : 'QR読取モードを終了しました。');
@@ -1260,7 +1260,7 @@ function tabPopRowHtml(r, idx) {
   const reg = r.checkCount > 0;
   return '<div class="p-item"' + (reg ? ' style="border:2px solid #43a047; background:#f1f8e9;"' : '') + '><span class="p-no">' + camEsc(r.number || r.unitNo || '') + '</span> ' + camEsc(r.name || '')
     + '<div class="p-sub">' + camEsc(r.displayModel || r.model || '') + ' / ' + r.checkCount + ' / ' + r.orderCount + ' 個' + (r.shogo === '対象外' ? ' / 対象外・消込済' : '') + (popMode === 'search' ? ' / ヒット度 ' + r.score + '点' : '') + '</div>'
-    + (reg ? '<div class="p-box">📦 登録先: ' + camEsc(tabBoxInfoText(r.boxInfo)) + '</div>' : '')
+    + (reg ? '<div class="p-box">登録先: ' + camEsc(tabBoxInfoText(r.boxInfo)) + '</div>' : '')
     + '<div class="p-row"><select id="pop-qty-' + popMode + '-' + idx + '">' + cam_qtyOptions(r, null) + '</select>'
     + '<button type="button" class="p-add" id="pop-add-' + popMode + '-' + idx + '" onclick="tabPopAdd(' + idx + ')"' + (added ? ' disabled' : '') + '>' + (added ? '追加済み' : 'キューに追加') + '</button></div></div>';
 }
