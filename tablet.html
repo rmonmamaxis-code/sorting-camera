@@ -413,13 +413,22 @@ function camOcrImage(dataUrl) {
           if (crops.length === 0) {
             queryText = st11_extractText(resp1);
           } else {
-            const r2 = await st11_callVision(crops, 'TEXT_DETECTION');
-            const texts = [];
-            (r2.responses || []).forEach(function(r) {
-              const t = st11_extractText(r);
-              if (t) texts.push(t);
-            });
-            queryText = texts.join(' ').trim();
+            // Vision API は1リクエスト16画像まで。切り出しが多いラベルでは
+            // 分割して送る（400 Too many images per request の対策）。
+            // 2パス目が失敗しても1パス目の読み取りで続行する。
+            try {
+              const texts = [];
+              for (let ci = 0; ci < crops.length; ci += 16) {
+                const r2 = await st11_callVision(crops.slice(ci, ci + 16), 'TEXT_DETECTION');
+                (r2.responses || []).forEach(function(r) {
+                  const t = st11_extractText(r);
+                  if (t) texts.push(t);
+                });
+              }
+              queryText = texts.join(' ').trim();
+            } catch (e2) {
+              queryText = '';
+            }
             if (!queryText) queryText = st11_extractText(resp1);
           }
         }
