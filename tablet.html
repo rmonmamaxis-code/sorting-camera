@@ -27,6 +27,12 @@
   .cond-row label { font-size: 14px; display: flex; gap: 5px; align-items: center; cursor: pointer; color: #263238; }
   .cond-row input[type="checkbox"] { width: 20px; height: 20px; }
   #condToggle { width: 100%; margin-top: 10px; padding: 9px; font-size: 14px; font-weight: bold; border: none; border-radius: 6px; background: #eceff1; color: #37474f; cursor: pointer; }
+  .regjob { border: 2px solid #7e57c2; background: #f3e5f5; border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+  .regjob-head { display: flex; justify-content: space-between; font-weight: bold; font-size: 15px; cursor: pointer; color: #4a148c; }
+  .regjob-msg { font-size: 13px; color: #b71c1c; margin-top: 6px; }
+  .regjob-row { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; border-top: 1px solid #ce93d8; margin-top: 4px; }
+  .regjob-clear { margin-top: 8px; padding: 8px 14px; font-size: 13px; font-weight: bold; border: none; border-radius: 6px; background: #7e57c2; color: #fff; cursor: pointer; }
+  .p-box { font-size: 12px; color: #2e7d32; margin-top: 2px; font-weight: bold; }
   .p-item { border: 1px solid #cfd8dc; border-radius: 8px; padding: 8px; margin-top: 6px; }
   .p-item .p-no { font-weight: bold; }
   .p-item .p-sub { font-size: 12px; color: #546e7a; }
@@ -504,8 +510,8 @@ function tabRender() {
   const list = document.getElementById('queueList');
   const scroll = list.scrollTop;
   const batchZ = tabBatchZ();
-  let html = '';
-  if (!tabItems.length) {
+  let html = tabRegJobHtml();
+  if (!tabItems.length && !tabRegJob) {
     html = '<div id="queueEmpty">まだ撮影がありません。同じZ番号の物を続けて撮影してください。全てにチェックがつくと箱登録に進みます。</div>';
   }
   tabItems.forEach(function(item) {
@@ -619,7 +625,6 @@ function tabSetQty(id, v) {
   item.qtyChoice = Number(v);
 }
 function tabDelete(id) {
-  if (tabRegistering) return;
   tabItems = tabItems.filter(function(i) { return i.id !== id; });
   if (!tabItems.length && tabPhase === 'box') tabExitBoxPhase();
   tabUpdatePhase();
@@ -658,7 +663,14 @@ function tabRenderBanner() {
   if (tabPhase !== 'box') { b.style.display = 'none'; b.innerHTML = ''; return; }
   b.style.display = '';
   if (tabRegistering) {
-    b.innerHTML = '<div class="bb-title">⏳ 登録中です…</div>';
+    if (tabBoxCandidate) {
+      const info = tabBoxCandidate.info || {};
+      b.innerHTML = '<div class="bb-title">📦 箱が読み取れました（前の登録が終わるまで登録は押せません）</div><div class="bb-chip"><span>箱: <b>' + camEsc(tabBoxCandidate.box) + '</b>' + (info.label ? ' ' + camEsc(info.label) : '') + '</span>'
+        + '<button type="button" disabled>登録中…</button>'
+        + '<button type="button" id="boxBackBtn" onclick="tabClearBoxCandidate()">別の箱にする</button></div>';
+    } else {
+      b.innerHTML = '<div class="bb-title">⏳ 前の登録中です。終わるまで次の登録はできません（撮影・チェック・箱読み取りは続けられます）</div><div class="bb-chip"><button type="button" id="boxBackBtn" onclick="tabBackToShoot()">撮影に戻る</button></div>';
+    }
     return;
   }
   if (tabBoxCandidate) {
@@ -680,7 +692,7 @@ function tabBackToShoot() {
 }
 
 async function tabBoxScanned(box) {
-  if (tabPhase !== 'box' || tabRegistering) return;
+  if (tabPhase !== 'box') return;
   if (tabBoxCandidate && tabBoxCandidate.box === box) return;
   setLog('箱 ' + box + ' を確認しています…');
   let info = null;
@@ -707,36 +719,53 @@ function tabRegisterNoBox() {
   tabBoxCandidate = null;
   tabRegisterBatch('');
 }
-async function tabRegisterBatch(box) {
+// ---------- 一括登録ジョブ（登録中も撮影・次の準備を続けられる） ----------
+let tabRegJob = null;
+function tabRegisterBatch(box) {
   if (tabRegistering) return;
   if (box == null) {
     if (!tabBoxCandidate) return;
     box = tabBoxCandidate.box;
   }
-  tabRegistering = true;
-  tabRenderBanner();
-  let forceZ = false, forceBoxAdd = false;
-  let doneCount = 0;
-  const snapshots = [];
-  // 一括登録: チェック済みを1回の通信でまとめて送る。確認やエラーで止まったら、
-  // 完了分を取り込んでから確認を取り、残りを再送する（個別登録と同じ意味）。
-  let pending = tabItems.filter(function(i) { return i.checked; }).map(function(item) {
+  const entries = [];
+  const rest = [];
+  for (const item of tabItems) {
+    if (!item.checked) { rest.push(item); continue; }
     const sel = tabSel(item);
-    if (!sel) return null;
+    if (!sel) { rest.push(item); continue; }
     const qty = item.qtyChoice != null ? item.qtyChoice : Math.max(0, sel.orderCount - sel.checkCount);
-    return { item: item, sel: sel, qty: qty, beforeCheck: sel.checkCount };
-  }).filter(Boolean);
+    entries.push({ qitem: item, sel: sel, qty: qty, beforeCheck: sel.checkCount, status: 'wait', error: '' });
+  }
+  if (!entries.length) return;
+  tabItems = rest;
+  tabRegJob = { box: box, entries: entries, doneCount: 0, state: 'registering', expanded: false, message: '' };
+  tabRegistering = true;
+  tabExitBoxPhase();
+  tabUpdatePhase();
+  setLog('登録を開始しました（' + entries.length + '件・' + (box ? '箱 ' + box : '箱なし') + '）。登録中も撮影や次の準備は続けられます。');
+  tabRender();
+  tabRunRegJob(tabRegJob);
+}
+async function tabRunRegJob(job) {
+  let forceZ = false, forceBoxAdd = false;
+  const snapshots = [];
+  let pending = job.entries.slice();
   let aborted = false;
   while (pending.length && !aborted) {
+    pending.forEach(function(e) { e.status = 'sending'; });
+    tabRender();
     let data;
     try {
       data = await tabApi('registerbatch', {
-        box: box, forceZ: forceZ, forceBoxAdd: forceBoxAdd,
+        box: job.box, forceZ: forceZ, forceBoxAdd: forceBoxAdd,
         items: pending.map(function(p) { return { sheetName: p.sel.sheetName, rowIndex: p.sel.rowIndex, addQty: p.qty, orderKey: p.sel.orderKey || null }; })
       });
     } catch (e) {
-      // 通信自体の失敗: どこまで登録されたか分からないので、全てキューに残して知らせる
-      setLog('一括登録の通信に失敗しました。登録状況を確認してください: ' + (e && e.message ? e.message : e));
+      // 通信自体の失敗: この一括分は登録されたかどうか分からないので、キューに戻して知らせる
+      pending.forEach(function(en) { en.status = 'wait'; });
+      job.state = 'failed';
+      job.message = '通信に失敗しました。この分は登録されたかどうか分からないためキューに戻しました。登録状況を確認してください: ' + (e && e.message ? e.message : e);
+      tabRestoreJobEntries(pending);
       break;
     }
     const results = data.results || [];
@@ -744,41 +773,74 @@ async function tabRegisterBatch(box) {
       const p = pending[i];
       if (!p) break;
       if (typeof results[i].checkCount === 'number') p.sel.checkCount = results[i].checkCount;
+      p.status = 'done';
       snapshots.push({ sel: { sheetName: p.sel.sheetName, rowIndex: p.sel.rowIndex, orderKey: p.sel.orderKey || null, number: p.sel.number, unitNo: p.sel.unitNo || '', name: p.sel.name, model: p.sel.model, displayModel: p.sel.displayModel, checkCount: p.beforeCheck, orderCount: p.sel.orderCount }, qty: p.qty });
-      tabItems = tabItems.filter(function(x) { return x.id !== p.item.id; });
-      doneCount++;
+      job.doneCount++;
     }
     pending = pending.slice(results.length);
     if (!pending.length) break;
-    const stopItem = pending[0].item;
+    const stopEntry = pending[0];
     if (data.boxAddConfirm) {
       const bx = data.boxAddConfirm.box;
       const s1 = await tabConfirm('この箱（' + bx + '）は箱番号管理表に登録されていません。', '次へ');
       const s2 = s1 && await tabConfirm('箱番号管理表に「' + bx + '」を追加して、このまま登録しますか？', '追加して登録');
-      if (!s2) { stopItem.error = '登録をやめました（箱が管理表に未登録です）。'; aborted = true; }
+      if (!s2) { stopEntry.error = '登録をやめました（箱が管理表に未登録です）。'; aborted = true; }
       else forceBoxAdd = true;
     } else if (data.zConfirm) {
       const zc = data.zConfirm;
       const okc = await tabConfirm('この箱には ' + zc.boxZNos.join('、') + ' の物が入っています。\n' + zc.itemZNo + ' の物を同じ箱に登録しますか？', '登録する');
-      if (!okc) { stopItem.error = '登録をやめました（箱のZ番号が違います）。'; aborted = true; }
+      if (!okc) { stopEntry.error = '登録をやめました（箱のZ番号が違います）。'; aborted = true; }
       else forceZ = true;
     } else {
-      stopItem.error = '登録に失敗しました: ' + (data.error || '不明なエラー');
+      stopEntry.error = '登録に失敗しました: ' + (data.error || '不明なエラー');
       aborted = true;
     }
     tabRender();
   }
-  tabRegistering = false;
-  if (doneCount > 0) tabSaveHistory(box, snapshots);
-  if (!tabItems.length) {
-    tabExitBoxPhase();
-    setLog('✅ 登録が完了しました（' + doneCount + '件・' + (box ? '箱 ' + box : '箱なし') + '）。キューを空にしました。');
-  } else {
-    setLog(doneCount + '件を登録しました。残り ' + tabItems.length + '件はキューに残っています。');
-    tabExitBoxPhase();
-    tabUpdatePhase();
+  if (aborted) {
+    job.state = 'aborted';
+    const back = pending.filter(function(e) { return e.status !== 'done'; });
+    back.forEach(function(e) { e.status = 'wait'; });
+    job.message = '途中で止まりました。残り ' + back.length + ' 件はキューに戻しました。';
+    tabRestoreJobEntries(back);
+  } else if (job.state === 'registering') {
+    job.state = 'done';
+    job.message = '';
   }
+  if (job.doneCount > 0) tabSaveHistory(job.box, snapshots);
+  tabRegistering = false;
+  if (job.state === 'done') setLog('✅ 一括登録が完了しました（' + job.doneCount + '件・' + (job.box ? '箱 ' + job.box : '箱なし') + '）。');
+  else setLog('⚠ 登録が途中で止まりました（完了 ' + job.doneCount + '件）。' + job.message);
+  tabUpdatePhase();
   tabRender();
+  tabRenderBanner();
+}
+function tabRestoreJobEntries(entries) {
+  entries.forEach(function(e) { if (e.error) e.qitem.error = e.error; });
+  tabItems = entries.map(function(e) { return e.qitem; }).concat(tabItems);
+}
+function tabToggleRegJob() { if (tabRegJob) { tabRegJob.expanded = !tabRegJob.expanded; tabRender(); } }
+function tabDismissRegJob() { if (tabRegJob && tabRegJob.state !== 'registering') { tabRegJob = null; tabRender(); } }
+function tabRegJobHtml() {
+  const job = tabRegJob;
+  if (!job) return '';
+  const total = job.entries.length;
+  const boxLabel = job.box ? '箱 ' + camEsc(job.box) : '箱なし';
+  let head;
+  if (job.state === 'registering') head = '⏳ 登録中… ' + job.doneCount + ' / ' + total + ' 件（' + boxLabel + '）';
+  else if (job.state === 'done') head = '✅ 登録完了 ' + job.doneCount + ' / ' + total + ' 件（' + boxLabel + '）';
+  else head = '⚠ 登録が途中で止まりました（完了 ' + job.doneCount + ' / ' + total + ' 件・' + boxLabel + '）';
+  let html = '<div class="regjob"><div class="regjob-head" onclick="tabToggleRegJob()"><span>' + head + '</span><span>' + (job.expanded ? '▲' : '▼') + '</span></div>';
+  if (job.message) html += '<div class="regjob-msg">' + camEsc(job.message) + '</div>';
+  if (job.expanded) {
+    html += job.entries.map(function(e) {
+      const st = e.status === 'done' ? '✅ 完了' : (e.status === 'sending' ? '⏳ 登録中' : (e.error ? '⚠ ' + camEsc(e.error) : '… 待ち'));
+      return '<div class="regjob-row"><span>' + camEsc(e.sel.number || '') + ' ×' + e.qty + '</span><span>' + st + '</span></div>';
+    }).join('');
+  }
+  if (job.state !== 'registering') html += '<button type="button" class="regjob-clear" onclick="tabDismissRegJob()">この表示を片付ける</button>';
+  html += '</div>';
+  return html;
 }
 // ---------- 履歴 ----------
 function tabLoadHistory() {
@@ -813,7 +875,6 @@ function tabRestoreHistory(idx) {
   const h = tabLoadHistory();
   const b = h[idx];
   if (!b) return;
-  if (tabRegistering) return;
   tabItems = b.items.map(function(s) {
     return { id: tabNewId(), source: 'restored', status: 'done', image: '', text: '', results: [s.sel], selIndex: 0, qtyChoice: s.qty, detectedQty: null, checked: false, expanded: false, showCands: false, showAllCands: false, error: '', qr: false, qrSeibanMismatch: '' };
   });
@@ -1138,11 +1199,18 @@ async function tabPopList() {
     tabApplyListConditions();
   } catch (e) { st.textContent = 'リストの読み込みに失敗しました: ' + (e && e.message ? e.message : e); }
 }
+function tabBoxInfoText(boxInfo) {
+  const s = String(boxInfo || '').trim();
+  if (!s) return '箱なし';
+  return s.split(',').map(function(p) { return p.trim().replace(/:(\d+)$/, '（$1個）'); }).join('、');
+}
 function tabPopRowHtml(r, idx) {
   const key = popMode + ':' + idx;
   const added = tabItems.some(function(i) { return i.popKey === key; });
-  return '<div class="p-item"><span class="p-no">' + camEsc(r.number || r.unitNo || '') + '</span> ' + camEsc(r.name || '')
+  const reg = r.checkCount > 0;
+  return '<div class="p-item"' + (reg ? ' style="border:2px solid #43a047; background:#f1f8e9;"' : '') + '><span class="p-no">' + camEsc(r.number || r.unitNo || '') + '</span> ' + camEsc(r.name || '')
     + '<div class="p-sub">' + camEsc(r.displayModel || r.model || '') + ' / ' + r.checkCount + ' / ' + r.orderCount + ' 個' + (r.shogo === '対象外' ? ' / 対象外・消込済' : '') + (popMode === 'search' ? ' / ヒット度 ' + r.score + '点' : '') + '</div>'
+    + (reg ? '<div class="p-box">📦 登録先: ' + camEsc(tabBoxInfoText(r.boxInfo)) + '</div>' : '')
     + '<div class="p-row"><select id="pop-qty-' + popMode + '-' + idx + '">' + cam_qtyOptions(r, null) + '</select>'
     + '<button type="button" class="p-add" id="pop-add-' + popMode + '-' + idx + '" onclick="tabPopAdd(' + idx + ')"' + (added ? ' disabled' : '') + '>' + (added ? '追加済み' : 'キューに追加') + '</button></div></div>';
 }
@@ -1169,7 +1237,6 @@ function tabPopListMore() {
   }
 }
 function tabPopAdd(idx) {
-  if (tabRegistering) return;
   const qtyEl = document.getElementById('pop-qty-' + popMode + '-' + idx);
   const qty = qtyEl ? Number(qtyEl.value) : null;
   let results, selIndex;
