@@ -58,6 +58,18 @@
   .ed-btn.danger { background: #c62828; margin-top: 16px; }
   .ed-btn.close { background: #eceff1; color: #37474f; }
   .ed-msg { font-size: 13px; color: #c62828; margin-top: 10px; line-height: 1.5; }
+  #seibanFrame { margin-top: 14px; border-top: 1px solid #eceff1; padding-top: 10px; }
+  .sf-head { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .sf-title { font-size: 15px; font-weight: bold; color: #37474f; }
+  .sf-reload { padding: 6px 12px; font-size: 13px; border: 1px solid #b0bec5; background: #fff; border-radius: 6px; cursor: pointer; }
+  .zrow { border-top: 1px solid #eceff1; padding: 9px 0; }
+  .zrow-top { display: flex; align-items: center; gap: 10px; }
+  .zname { font-size: 16px; font-weight: bold; min-width: 50px; }
+  .gauge { flex: 1; height: 12px; background: #eceff1; border-radius: 6px; overflow: hidden; }
+  .gauge > div { height: 100%; background: #42a5f5; }
+  .gauge > div.full { background: #43a047; }
+  .zfrac { font-size: 14px; font-weight: bold; min-width: 76px; text-align: right; }
+  .zboxes { font-size: 12px; color: #546e7a; margin-top: 4px; line-height: 1.5; }
 </style>
 </head>
 <body>
@@ -66,6 +78,24 @@
     <div class="band-title">箱の中身リスト（組立側）</div>
     <span class="spacer"></span>
     <button id="toGasBtn" type="button">戻る</button>
+  </div>
+</div>
+
+<div class="section">
+  <div class="ctl-label" style="margin-top:0">製番の設定</div>
+  <div class="combo-wrap">
+    <input type="text" id="seibanInput" placeholder="製番を選んでください">
+    <button type="button" id="seibanPullBtn" class="combo-btn">▼</button>
+    <button type="button" id="seibanResetBtn">リセット</button>
+  </div>
+  <div id="seibanList" class="combo-list"></div>
+  <div id="seibanFrame">
+    <div class="sf-head" id="seibanFrameHead">
+      <span class="sf-title" id="seibanFrameTitle">製番の情報</span>
+      <button type="button" class="sf-reload" id="seibanReloadBtn" style="display:none">再読込</button>
+      <span class="bc-toggle" id="seibanFrameToggle">製番を設定すると展開できます</span>
+    </div>
+    <div id="seibanBody" style="display:none"></div>
   </div>
 </div>
 
@@ -252,7 +282,7 @@ async function blLoadContents(card) {
   card.loading = true;
   blRender();
   try {
-    const d = await blApi({ action: 'boxcontents', box: card.box });
+    const d = await blApi({ action: 'boxcontents', box: card.box, seiban: blSeiban });
     card.items = d.items || [];
     card.links = d.links || [];
     card.found = !!d.found;
@@ -304,7 +334,7 @@ document.getElementById('searchBtn').addEventListener('click', async function() 
   const z = blNormZ(document.getElementById('zInput').value);
   setStatus('検索中…');
   try {
-    const d = await blApi({ action: 'boxsearch', boxQuery: q, zNo: z });
+    const d = await blApi({ action: 'boxsearch', boxQuery: q, zNo: z, seiban: blSeiban });
     (d.boxes || []).forEach(function(s) { blAddCard(s.box, s, false); });
     if (!d.totalCount) setStatus('条件に合う箱が見つかりませんでした。');
     else setStatus(d.totalCount + ' 件の箱が見つかりました。' + (d.totalCount > (d.boxes || []).length ? '（先頭 ' + d.boxes.length + ' 件を表示）' : ''));
@@ -432,6 +462,113 @@ async function blEditCancelAll() {
     blEdMsg('通信に失敗しました: ' + ((e && e.message) ? e.message : e));
   }
 }
+
+// ---------- 製番の設定と製番の情報 ----------
+let blSeiban = '';
+let blSeibanSheets = [];
+let blProgress = null;
+let blSeibanExpanded = false;
+function blRenderSeibanCandidates() {
+  const list = document.getElementById('seibanList');
+  const q = document.getElementById('seibanInput').value.trim().toLowerCase();
+  const hits = blSeibanSheets.filter(function(b) { return !q || b.toLowerCase().indexOf(q) !== -1; }).slice(0, 60);
+  if (!hits.length) { list.innerHTML = '<div class="combo-empty">候補がありません</div>'; return; }
+  list.innerHTML = hits.map(function(b) { return '<div class="combo-item" onclick="blPickSeiban(\'' + b.replace(/'/g, "\\'") + '\')">' + camEsc(b) + '</div>'; }).join('');
+}
+function blPickSeiban(name) {
+  document.getElementById('seibanInput').value = name;
+  document.getElementById('seibanList').classList.remove('show');
+  blSetSeiban(name);
+}
+document.getElementById('seibanPullBtn').addEventListener('click', function() {
+  const list = document.getElementById('seibanList');
+  if (!list.classList.contains('show')) { blRenderSeibanCandidates(); list.classList.add('show'); }
+  else list.classList.remove('show');
+});
+document.getElementById('seibanInput').addEventListener('input', function() {
+  const list = document.getElementById('seibanList');
+  if (list.classList.contains('show')) blRenderSeibanCandidates();
+});
+document.getElementById('seibanInput').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') {
+    const v = this.value.trim();
+    if (v) blSetSeiban(v);
+  }
+});
+document.getElementById('seibanResetBtn').addEventListener('click', function() {
+  document.getElementById('seibanInput').value = '';
+  document.getElementById('seibanList').classList.remove('show');
+  blSetSeiban('');
+});
+function blSetSeiban(name) {
+  blSeiban = String(name || '').trim();
+  try {
+    if (blSeiban) localStorage.setItem('verx_targetSheet_v1', blSeiban);
+    else localStorage.removeItem('verx_targetSheet_v1');
+  } catch (e) {}
+  blProgress = null;
+  blSeibanExpanded = !!blSeiban;
+  blCards = [];
+  blRender();
+  document.getElementById('seibanFrameTitle').textContent = blSeiban ? '製番の情報（' + blSeiban + '）' : '製番の情報';
+  document.getElementById('seibanFrameToggle').textContent = blSeiban ? (blSeibanExpanded ? '閉じる ▲' : '展開する ▼') : '製番を設定すると展開できます';
+  document.getElementById('seibanReloadBtn').style.display = blSeiban ? '' : 'none';
+  document.getElementById('seibanBody').style.display = blSeibanExpanded ? '' : 'none';
+  if (blSeiban) {
+    setStatus('製番を ' + blSeiban + ' に設定しました。箱の検索・中身はこの製番に絞られます。');
+    blLoadProgress();
+  } else {
+    setStatus('製番の設定を解除しました。');
+  }
+}
+document.getElementById('seibanFrameHead').addEventListener('click', function(e) {
+  if (e.target && e.target.id === 'seibanReloadBtn') return;
+  if (!blSeiban) return;
+  blSeibanExpanded = !blSeibanExpanded;
+  document.getElementById('seibanBody').style.display = blSeibanExpanded ? '' : 'none';
+  document.getElementById('seibanFrameToggle').textContent = blSeibanExpanded ? '閉じる ▲' : '展開する ▼';
+  if (blSeibanExpanded && !blProgress) blLoadProgress();
+});
+document.getElementById('seibanReloadBtn').addEventListener('click', function() { blLoadProgress(); });
+async function blLoadProgress() {
+  if (!blSeiban) return;
+  const body = document.getElementById('seibanBody');
+  body.innerHTML = '<div class="bc-meta">読み込み中…</div>';
+  try {
+    const d = await blApi({ action: 'seibanprogress', seiban: blSeiban });
+    blProgress = d.zs || [];
+    blRenderProgress();
+  } catch (e) {
+    body.innerHTML = '<div class="bc-meta">読み込みに失敗しました: ' + camEsc((e && e.message) ? e.message : String(e)) + '</div>';
+  }
+}
+function blRenderProgress() {
+  const body = document.getElementById('seibanBody');
+  if (!blProgress || !blProgress.length) {
+    body.innerHTML = '<div class="bc-meta">この製番にZ番号の情報がありません。</div>';
+    return;
+  }
+  body.innerHTML = blProgress.map(function(g) {
+    const pct = g.order > 0 ? g.pct : 0;
+    let h = '<div class="zrow"><div class="zrow-top">';
+    h += '<span class="zname">' + camEsc(g.z) + '</span>';
+    h += '<span class="gauge"><div class="' + (g.order > 0 && g.check >= g.order ? 'full' : '') + '" style="width:' + pct + '%"></div></span>';
+    h += '<span class="zfrac">' + g.check + ' / ' + g.order + '</span>';
+    h += '</div>';
+    h += '<div class="zboxes">対応する箱: ' + (g.boxes && g.boxes.length ? g.boxes.map(function(b) { return camEsc(b); }).join('、') : 'なし') + '</div>';
+    h += '</div>';
+    return h;
+  }).join('');
+}
+blApi({ action: 'sheets' }).then(function(d) {
+  blSeibanSheets = d.sheets || [];
+  let saved = '';
+  try { saved = localStorage.getItem('verx_targetSheet_v1') || ''; } catch (e) {}
+  if (saved && blSeibanSheets.indexOf(saved) !== -1) {
+    document.getElementById('seibanInput').value = saved;
+    blSetSeiban(saved);
+  }
+}).catch(function() {});
 
 // ---------- QR撮影（箱QR専用） ----------
 const video = document.getElementById('video');
