@@ -59,6 +59,8 @@
   #cam { width: 100%; border-radius: 8px; background: #000; display: block; }
   #camFrame { position: absolute; left: 6%; top: 8%; width: 88%; height: 84%; border: 3px solid rgba(255,255,255,0.85); border-radius: 8px; pointer-events: none; }
   #boxFrame { position: absolute; left: 30%; top: 22%; width: 40%; height: 56%; border: 4px solid #ffca28; border-radius: 8px; pointer-events: none; }
+  #qrFrame { position: absolute; left: 27%; top: 19%; width: 46%; height: 62%; border: 4px dashed #ffca28; border-radius: 8px; pointer-events: none; }
+  #qrFrame span { position: absolute; top: -32px; left: 0; background: #f9a825; color: #fff; font-size: 12px; font-weight: bold; padding: 2px 8px; border-radius: 4px; }
   #flash { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #fff; opacity: 0; pointer-events: none; transition: opacity 0.15s; border-radius: 8px; }
   #camBtnBar { display: flex; gap: 6px; width: 100%; max-width: 900px; margin: 10px auto 0; }
   #camBtnBar button { flex: 1; height: 56px; font-size: 16px; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; color: #fff; background: #546e7a; padding: 0 4px; }
@@ -159,11 +161,12 @@
       <video id="cam" autoplay playsinline muted></video>
       <div id="camFrame"></div>
       <div id="boxFrame" style="display:none"></div>
+      <div id="qrFrame" style="display:none"><span>部品QR</span></div>
       <div id="flash"></div>
     </div>
     <div id="camBtnBar">
       <button id="shutterBtn" type="button" disabled>📷 撮影</button>
-      <button id="closeBtn" type="button">終了</button>
+      <button id="qrModeBtn" type="button">🔳 QR読取</button>
       <button id="torchBtn" type="button" style="display:none">🔦 ライト ON</button>
     </div>
     <div id="log">カメラを起動しています…</div>
@@ -938,6 +941,11 @@ function stopCamera() {
   const tb = document.getElementById('torchBtn');
   if (tb) tb.textContent = '🔦 ライト ON';
   document.getElementById('shutterBtn').disabled = true;
+  tabQrModeOn = false;
+  const qf = document.getElementById('qrFrame');
+  if (qf) qf.style.display = 'none';
+  const qb = document.getElementById('qrModeBtn');
+  if (qb) { qb.textContent = '🔳 QR読取'; qb.style.background = ''; qb.style.color = ''; }
 }
 document.getElementById('torchBtn').addEventListener('click', async function() {
   if (!videoTrack || !torchSupported) return;
@@ -947,12 +955,16 @@ document.getElementById('torchBtn').addEventListener('click', async function() {
     this.textContent = torchOn ? '🔦 ライト OFF' : '🔦 ライト ON';
   } catch (e) {}
 });
-document.getElementById('closeBtn').addEventListener('click', function() {
-  camClosedByUser = true;
-  stopCamera();
-  setLog('カメラを終了しました。このタブを閉じてください。');
-  try { window.close(); } catch (e) {}
-});
+document.getElementById('qrModeBtn').addEventListener('click', function() { tabToggleQrMode(); });
+function tabToggleQrMode() {
+  tabQrModeOn = !tabQrModeOn;
+  document.getElementById('qrFrame').style.display = tabQrModeOn ? '' : 'none';
+  const b = document.getElementById('qrModeBtn');
+  b.textContent = tabQrModeOn ? '🔳 QR読取 ON' : '🔳 QR読取';
+  b.style.background = tabQrModeOn ? '#f9a825' : '';
+  b.style.color = tabQrModeOn ? '#fff' : '';
+  setLog(tabQrModeOn ? 'QR読取モードです。部品QRを黄色い枠の中に入れてください。もう一度押すと終了します。' : 'QR読取モードを終了しました。');
+}
 document.addEventListener('visibilitychange', function() {
   if (document.hidden) {
     if (camRunning) { camStoppedByHidden = true; stopCamera(); }
@@ -1058,6 +1070,7 @@ async function tabProcessQrItem(item) {
 
 // ---------- QR 自動検出 ----------
 let qrTimer = null, qrDetector = null, qrMode = '', lastQrValue = '', lastQrAt = 0, jsqrLoading = false;
+let tabQrModeOn = false;
 function tabQrHandle(raw) {
   const text = String(raw || '').trim();
   if (!text) return;
@@ -1069,9 +1082,10 @@ function tabQrHandle(raw) {
   if (boxMatch) {
     const box = boxMatch[1].trim();
     if (tabPhase === 'box') tabBoxScanned(box);
-    else setLog('箱 ' + box + ' : 先に全てのカードにチェックを入れてください。');
+    else if (tabQrModeOn) setLog('箱 ' + box + ' : 先に全てのカードにチェックを入れてください。');
     return;
   }
+  if (!tabQrModeOn) return;
   const pq = cam_parsePartQr(text);
   if (!pq) { setLog('専用形式以外のQRのため無視しました: ' + text.slice(0, 40)); return; }
   if (!getSeiban()) { setLog('先に製番を設定してください。'); return; }
@@ -1096,6 +1110,7 @@ function startQrLoop() {
   const canvas = document.createElement('canvas');
   qrTimer = setInterval(async function() {
     if (!camRunning || !video.videoWidth) return;
+    if (!tabQrModeOn && tabPhase !== 'box') return;
     try {
       if (qrDetector) {
         const codes = await qrDetector.detect(video);
