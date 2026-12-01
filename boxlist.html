@@ -169,11 +169,18 @@ function cam_parsePartQr(text) {
 }
 
 async function blApiRaw(body) {
+  // ★ Content-Type は text/plain にする（撮影モードの tabApi と同じ）。
+  // application/json だとブラウザがプリフライト（OPTIONS）を送り、
+  // Apps Script が応答できずに全ての通信が "Failed to fetch" になる。
   const controller = new AbortController();
   const timer = setTimeout(function() { controller.abort(); }, BL_API_TIMEOUT_MS);
   try {
-    const res = await fetch(BL_API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: controller.signal });
-    const data = await res.json();
+    const res = await fetch(BL_API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body), signal: controller.signal });
+    const text = await res.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch (e) {
+      throw new Error('サーバーの応答がJSONではありません（HTTP ' + res.status + '）: ' + text.slice(0, 80));
+    }
     if (!data) throw new Error('サーバーから応答がありませんでした（HTTP ' + res.status + '）');
     return data;
   } catch (e) {
