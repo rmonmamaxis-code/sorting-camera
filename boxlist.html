@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>箱の中身リスト（組立側）</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: sans-serif; margin: 0; background: #263238; color: #eceff1; }
+  #band { background: #37474f; padding: 8px 10px; position: sticky; top: 0; z-index: 20; }
+  .band-row { display: flex; align-items: center; gap: 8px; }
+  .band-title { font-size: 16px; font-weight: bold; }
+  .spacer { flex: 1; }
+  #toGasBtn { background: #546e7a; color: #fff; border: none; border-radius: 6px; padding: 9px 16px; font-size: 14px; font-weight: bold; cursor: pointer; }
+  .section { background: #fff; color: #263238; border-radius: 10px; margin: 10px; padding: 12px; }
+  .big-btn { width: 100%; padding: 14px; font-size: 16px; font-weight: bold; border: none; border-radius: 8px; background: #00897b; color: #fff; cursor: pointer; }
+  .big-btn.search { background: #1976d2; margin-top: 10px; }
+  .ctl-label { font-size: 13px; font-weight: bold; color: #37474f; margin: 12px 0 4px; }
+  .combo-wrap { display: flex; gap: 6px; }
+  .combo-wrap input { flex: 1; min-width: 0; padding: 10px; font-size: 16px; border: 1px solid #b0bec5; border-radius: 6px; }
+  .combo-btn { padding: 0 14px; font-size: 15px; border: 1px solid #b0bec5; background: #eceff1; border-radius: 6px; cursor: pointer; }
+  #boxResetBtn { padding: 0 14px; font-size: 14px; border: 1px solid #b0bec5; background: #fff; border-radius: 6px; cursor: pointer; }
+  .combo-list { display: none; border: 1px solid #b0bec5; border-radius: 6px; margin-top: 4px; max-height: 220px; overflow-y: auto; background: #fff; }
+  .combo-list.show { display: block; }
+  .combo-item { padding: 10px 12px; font-size: 15px; border-bottom: 1px solid #eceff1; cursor: pointer; }
+  .combo-empty { padding: 10px 12px; font-size: 13px; color: #78909c; }
+  #zInput { width: 100%; padding: 10px; font-size: 16px; border: 1px solid #b0bec5; border-radius: 6px; }
+  #status { font-size: 13px; color: #546e7a; margin-top: 10px; line-height: 1.5; }
+  #camWrap { position: relative; width: 100%; max-width: 640px; margin: 0 auto; background: #000; border-radius: 8px; overflow: hidden; }
+  #camWrap video { width: 100%; display: block; }
+  #boxFrame { position: absolute; left: 30%; top: 22%; width: 40%; height: 56%; border: 4px solid #ffca28; border-radius: 8px; pointer-events: none; }
+  #camBtnBar { display: flex; gap: 6px; max-width: 640px; margin: 10px auto 0; }
+  #camBtnBar button { flex: 1; height: 50px; font-size: 15px; font-weight: bold; border: none; border-radius: 8px; background: #546e7a; color: #fff; cursor: pointer; }
+  #camLog { font-size: 13px; color: #546e7a; margin-top: 8px; text-align: center; }
+  .bcard { background: #fff; color: #263238; border-radius: 10px; margin: 10px; padding: 12px; border-left: 6px solid #00897b; }
+  .bc-head { display: flex; align-items: center; cursor: pointer; }
+  .bc-box { font-size: 20px; font-weight: bold; }
+  .bc-toggle { margin-left: auto; font-size: 13px; color: #1976d2; font-weight: bold; }
+  .bc-meta { font-size: 13px; color: #546e7a; margin-top: 4px; line-height: 1.5; }
+  .pitem { border-top: 1px solid #eceff1; padding: 10px 0; }
+  .pi-main { font-size: 15px; }
+  .pi-sub { font-size: 12px; color: #546e7a; margin-top: 2px; line-height: 1.5; }
+  .pi-row { display: flex; align-items: center; margin-top: 6px; }
+  .pi-qty { font-size: 14px; }
+  .pi-edit { margin-left: auto; padding: 8px 18px; font-size: 14px; font-weight: bold; border: none; border-radius: 6px; background: #1976d2; color: #fff; cursor: pointer; }
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 100; display: flex; align-items: center; justify-content: center; padding: 14px; }
+  .panel { background: #fff; color: #263238; border-radius: 10px; padding: 16px; width: 100%; max-width: 480px; max-height: 88vh; overflow-y: auto; }
+  .panel .msg { font-size: 15px; line-height: 1.6; white-space: pre-wrap; }
+  .confirm-btns { display: flex; gap: 8px; margin-top: 14px; }
+  .confirm-btns button { flex: 1; padding: 12px; font-size: 15px; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; }
+  .ed-title { font-size: 19px; font-weight: bold; }
+  .ed-sub { font-size: 13px; color: #546e7a; margin-top: 3px; line-height: 1.5; }
+  .ed-cur { font-size: 15px; margin: 12px 0 4px; }
+  .ed-label { font-size: 13px; font-weight: bold; color: #37474f; margin: 14px 0 4px; }
+  .ed-input { width: 100%; padding: 10px; font-size: 16px; border: 1px solid #b0bec5; border-radius: 6px; }
+  .ed-btn { width: 100%; padding: 12px; font-size: 15px; font-weight: bold; border: none; border-radius: 8px; background: #1976d2; color: #fff; cursor: pointer; margin-top: 8px; }
+  .ed-btn.move { background: #00897b; }
+  .ed-btn.danger { background: #c62828; margin-top: 16px; }
+  .ed-btn.close { background: #eceff1; color: #37474f; }
+  .ed-msg { font-size: 13px; color: #c62828; margin-top: 10px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div id="band">
+  <div class="band-row">
+    <div class="band-title">箱の中身リスト（組立側）</div>
+    <span class="spacer"></span>
+    <button id="toGasBtn" type="button">戻る</button>
+  </div>
+</div>
+
+<div class="section">
+  <button id="qrBtn" type="button" class="big-btn">QR撮影で箱を選ぶ</button>
+  <div class="ctl-label">箱番号（手入力）</div>
+  <div class="combo-wrap">
+    <input type="text" id="boxInput" placeholder="例: A-0001">
+    <button type="button" id="boxPullBtn" class="combo-btn">▼</button>
+    <button type="button" id="boxResetBtn">リセット</button>
+  </div>
+  <div id="boxCandList" class="combo-list"></div>
+  <div class="ctl-label">Z番号で絞り込み（任意）</div>
+  <input type="text" id="zInput" placeholder="例: Z12（空欄で絞り込まない）">
+  <button id="searchBtn" type="button" class="big-btn search">検索</button>
+  <div id="status">箱のQRを読み取るか、箱番号で検索してください。</div>
+</div>
+
+<div class="section" id="camSection" style="display:none">
+  <div id="camWrap">
+    <video id="video" autoplay playsinline muted></video>
+    <div id="boxFrame"></div>
+  </div>
+  <div id="camBtnBar">
+    <button id="camCloseBtn" type="button">閉じる</button>
+    <button id="torchBtn" type="button" style="display:none">ライト ON</button>
+  </div>
+  <div id="camLog">箱のQRを黄色い枠の中に入れてください。</div>
+</div>
+
+<div id="cardArea"></div>
+
+<div id="editOverlay" class="overlay" style="display:none">
+  <div class="panel"><div id="editBody"></div></div>
+</div>
+
+<div id="confirmOverlay" class="overlay" style="display:none">
+  <div class="panel">
+    <div class="msg" id="confirmMsg"></div>
+    <div class="confirm-btns">
+      <button type="button" id="confirmCancel" style="background:#eceff1; color:#37474f;">やめる</button>
+      <button type="button" id="confirmOk" style="background:#00897b; color:#fff;">OK</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const BL_API_URL = "https://script.google.com/macros/s/AKfycbxdnbc1ZLNjD32HCn4FR70fXoDQPDjW70g7EHBX9z0fMgdoLOb9EF-rnUCKp-_ZafN_AA/exec";
+const BL_API_TIMEOUT_MS = 60000;
+
+function camEsc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function cam_parsePartQr(text) {
+  const t = String(text || '').trim();
+  if (t.indexOf(':') === -1 && t.indexOf('：') === -1) return null;
+  const obj = {};
+  t.split(/[,、]/).forEach(function(part) {
+    const m = part.match(/^\s*([^:：]+)[:：](.*)$/);
+    if (m) obj[m[1].trim()] = m[2].trim();
+  });
+  if (!obj['図番'] && !(obj['ユニット番号'] && obj['品番'])) return null;
+  return {
+    seiban: obj['製番'] || '',
+    drawingNo: obj['図番'] || '',
+    unitNo: obj['ユニット番号'] || '',
+    partNo: obj['品番'] || '',
+    revision: obj['改訂'] || ''
+  };
+}
+
+async function blApiRaw(body) {
+  const controller = new AbortController();
+  const timer = setTimeout(function() { controller.abort(); }, BL_API_TIMEOUT_MS);
+  try {
+    const res = await fetch(BL_API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: controller.signal });
+    const data = await res.json();
+    if (!data) throw new Error('サーバーから応答がありませんでした（HTTP ' + res.status + '）');
+    return data;
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw new Error('通信がタイムアウトしました（' + Math.round(BL_API_TIMEOUT_MS / 1000) + '秒）。');
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+async function blApi(body) {
+  const data = await blApiRaw(body);
+  if (data.ok === false) throw new Error(data.error || 'サーバーエラーが発生しました');
+  return data;
+}
+function blConfirm(msg, okLabel) {
+  return new Promise(function(resolve) {
+    const ov = document.getElementById('confirmOverlay');
+    document.getElementById('confirmMsg').textContent = msg;
+    const okBtn = document.getElementById('confirmOk');
+    okBtn.textContent = okLabel || 'OK';
+    ov.style.display = 'flex';
+    const done = function(v) {
+      ov.style.display = 'none';
+      okBtn.onclick = null;
+      document.getElementById('confirmCancel').onclick = null;
+      resolve(v);
+    };
+    okBtn.onclick = function() { done(true); };
+    document.getElementById('confirmCancel').onclick = function() { done(false); };
+  });
+}
+function setStatus(t) { document.getElementById('status').textContent = t; }
+function setCamLog(t) { document.getElementById('camLog').textContent = t; }
+
+document.getElementById('toGasBtn').addEventListener('click', function() {
+  try { window.close(); } catch (e) {}
+  setTimeout(function() { location.href = BL_API_URL; }, 350);
+});
+
+// ---------- 箱番号の候補（プルダウン） ----------
+let blCandidates = [];
+function blRenderCandidates() {
+  const list = document.getElementById('boxCandList');
+  const q = document.getElementById('boxInput').value.trim().toLowerCase();
+  const hits = blCandidates.filter(function(b) { return !q || b.toLowerCase().indexOf(q) !== -1; }).slice(0, 60);
+  if (!hits.length) {
+    list.innerHTML = '<div class="combo-empty">候補がありません</div>';
+    return;
+  }
+  list.innerHTML = hits.map(function(b) { return '<div class="combo-item" onclick="blPickCandidate(\'' + b.replace(/'/g, "\\'") + '\')">' + camEsc(b) + '</div>'; }).join('');
+}
+function blPickCandidate(b) {
+  document.getElementById('boxInput').value = b;
+  document.getElementById('boxCandList').classList.remove('show');
+}
+document.getElementById('boxPullBtn').addEventListener('click', function() {
+  const list = document.getElementById('boxCandList');
+  const willShow = !list.classList.contains('show');
+  if (willShow) { blRenderCandidates(); list.classList.add('show'); }
+  else list.classList.remove('show');
+});
+document.getElementById('boxInput').addEventListener('input', function() {
+  const list = document.getElementById('boxCandList');
+  if (list.classList.contains('show')) blRenderCandidates();
+});
+document.getElementById('boxResetBtn').addEventListener('click', function() {
+  document.getElementById('boxInput').value = '';
+  document.getElementById('zInput').value = '';
+  document.getElementById('boxCandList').classList.remove('show');
+  setStatus('入力をリセットしました。');
+});
+blApi({ action: 'boxcandidates' }).then(function(d) { blCandidates = d.boxes || []; }).catch(function() {});
+
+// ---------- 箱カード ----------
+let blCards = [];
+function blNormZ(v) {
+  const t = String(v || '').trim().toUpperCase();
+  if (!t) return '';
+  const m = t.match(/^Z?(\d+)$/);
+  if (!m) return t;
+  const n = parseInt(m[1], 10);
+  return n === 0 ? 'Z0' : 'Z' + String(n).padStart(2, '0');
+}
+function blLinksText(card) {
+  if (!card.links) return '読み込み中…';
+  if (!card.links.length) return '対応の記録なし';
+  return card.links.map(function(l) { return (l.seiban ? l.seiban + ' / ' : '') + l.z; }).join('、');
+}
+function blFindCard(box) {
+  for (let i = 0; i < blCards.length; i++) if (blCards[i].box === box) return i;
+  return -1;
+}
+function blAddCard(box, summary, autoLoad) {
+  const ex = blFindCard(box);
+  if (ex !== -1) {
+    const el = document.getElementById('bcard-' + ex);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  const card = { box: box, links: summary ? summary.links : null, itemCount: summary ? summary.itemCount : null, totalQty: summary ? summary.totalQty : null, items: null, found: true, expanded: false, loading: false };
+  blCards.push(card);
+  blRender();
+  const el = document.getElementById('bcard-' + (blCards.length - 1));
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (autoLoad) blLoadContents(card);
+}
+async function blLoadContents(card) {
+  card.loading = true;
+  blRender();
+  try {
+    const d = await blApi({ action: 'boxcontents', box: card.box });
+    card.items = d.items || [];
+    card.links = d.links || [];
+    card.found = !!d.found;
+    card.itemCount = card.items.length;
+    card.totalQty = card.items.reduce(function(a, it) { return a + (it.qtyInBox || 0); }, 0);
+  } catch (e) {
+    card.items = [];
+    card.loadError = (e && e.message) ? e.message : String(e);
+  }
+  card.loading = false;
+  blRender();
+}
+function blToggleCard(i) {
+  const card = blCards[i];
+  if (!card) return;
+  card.expanded = !card.expanded;
+  if (card.expanded && !card.items && !card.loading) blLoadContents(card);
+  else blRender();
+}
+function blRender() {
+  const area = document.getElementById('cardArea');
+  area.innerHTML = blCards.map(function(card, i) {
+    let h = '<div class="bcard" id="bcard-' + i + '">';
+    h += '<div class="bc-head" onclick="blToggleCard(' + i + ')"><div class="bc-box">' + camEsc(card.box) + '</div><div class="bc-toggle">' + (card.expanded ? '閉じる ▲' : '展開する ▼') + '</div></div>';
+    h += '<div class="bc-meta">対応: ' + camEsc(blLinksText(card)) + '</div>';
+    if (card.loading) h += '<div class="bc-meta">中身を読み込み中…</div>';
+    else if (card.loadError) h += '<div class="bc-meta">読み込みに失敗しました: ' + camEsc(card.loadError) + '</div>';
+    else if (card.itemCount === null) h += '<div class="bc-meta">中身: 未取得（展開すると読み込みます）</div>';
+    else if (!card.found || card.itemCount === 0) h += '<div class="bc-meta">中身: この箱に入っている物は見つかりませんでした</div>';
+    else h += '<div class="bc-meta">中身: ' + card.itemCount + ' 件・合計 ' + card.totalQty + ' 個</div>';
+    if (card.expanded && card.items) {
+      card.items.forEach(function(it, j) {
+        h += '<div class="pitem">';
+        h += '<div class="pi-main"><b>' + camEsc(it.number) + '</b> ' + camEsc(it.name || '') + '</div>';
+        h += '<div class="pi-sub">' + camEsc(it.model || '') + ' ／ 製番 ' + camEsc(it.sheetName) + '</div>';
+        h += '<div class="pi-row"><span class="pi-qty">この箱に <b>' + it.qtyInBox + ' 個</b>（全体のチェック数 ' + it.checkCount + ' / 発注 ' + it.orderCount + '）</span>';
+        h += '<button type="button" class="pi-edit" onclick="blOpenEdit(' + i + ', ' + j + ')">編集</button></div>';
+        h += '</div>';
+      });
+    }
+    h += '</div>';
+    return h;
+  }).join('');
+}
+
+// ---------- 検索 ----------
+document.getElementById('searchBtn').addEventListener('click', async function() {
+  const q = document.getElementById('boxInput').value.trim();
+  const z = blNormZ(document.getElementById('zInput').value);
+  setStatus('検索中…');
+  try {
+    const d = await blApi({ action: 'boxsearch', boxQuery: q, zNo: z });
+    (d.boxes || []).forEach(function(s) { blAddCard(s.box, s, false); });
+    if (!d.totalCount) setStatus('条件に合う箱が見つかりませんでした。');
+    else setStatus(d.totalCount + ' 件の箱が見つかりました。' + (d.totalCount > (d.boxes || []).length ? '（先頭 ' + d.boxes.length + ' 件を表示）' : ''));
+  } catch (e) {
+    setStatus('検索に失敗しました: ' + ((e && e.message) ? e.message : e));
+  }
+});
+document.getElementById('zInput').addEventListener('keydown', function(e) { if (e.key === 'Enter') document.getElementById('searchBtn').click(); });
+document.getElementById('boxInput').addEventListener('keydown', function(e) { if (e.key === 'Enter') document.getElementById('searchBtn').click(); });
+
+// ---------- 編集ポップアップ ----------
+let blEditCtx = null;
+function blOpenEdit(ci, ii) {
+  const card = blCards[ci];
+  const it = card && card.items ? card.items[ii] : null;
+  if (!card || !it) return;
+  blEditCtx = { card: card, item: it };
+  const body = document.getElementById('editBody');
+  body.innerHTML =
+    '<div class="ed-title">' + camEsc(it.number) + '</div>' +
+    '<div class="ed-sub">' + camEsc(it.name || '') + (it.model ? ' ／ ' + camEsc(it.model) : '') + '</div>' +
+    '<div class="ed-sub">製番 ' + camEsc(it.sheetName) + ' ・ 全体のチェック数 ' + it.checkCount + ' / 発注 ' + it.orderCount + '</div>' +
+    '<div class="ed-cur">この箱（' + camEsc(card.box) + '）に <b>' + it.qtyInBox + ' 個</b> 登録されています</div>' +
+    '<div class="ed-label">数量の変更（この箱の中の数）</div>' +
+    '<input type="number" class="ed-input" id="edQty" min="0" value="' + it.qtyInBox + '">' +
+    '<button type="button" class="ed-btn" id="edQtyBtn">数量を変更</button>' +
+    '<div class="ed-label">箱の変更（上の数量を別の箱へ移す）</div>' +
+    '<input type="text" class="ed-input" id="edDestBox" placeholder="移動先の箱番号">' +
+    '<button type="button" class="ed-btn move" id="edMoveBtn">この箱へ移す</button>' +
+    '<button type="button" class="ed-btn danger" id="edCancelBtn">登録を取り消す（この箱から全部出す）</button>' +
+    '<button type="button" class="ed-btn close" id="edCloseBtn">閉じる</button>' +
+    '<div class="ed-msg" id="edMsg"></div>';
+  document.getElementById('editOverlay').style.display = 'flex';
+  document.getElementById('edCloseBtn').onclick = blCloseEdit;
+  document.getElementById('edQtyBtn').onclick = blEditQty;
+  document.getElementById('edMoveBtn').onclick = blEditMove;
+  document.getElementById('edCancelBtn').onclick = blEditCancelAll;
+}
+function blCloseEdit() {
+  document.getElementById('editOverlay').style.display = 'none';
+  blEditCtx = null;
+}
+function blEdMsg(t) { const el = document.getElementById('edMsg'); if (el) el.textContent = t; }
+async function blEditCall(body) {
+  let fz = false, fba = false;
+  for (let i = 0; i < 4; i++) {
+    const b = Object.assign({}, body, { forceZ: fz, forceBoxAdd: fba });
+    const res = await blApiRaw(b);
+    if (res.boxAddConfirm) {
+      const bx = res.boxAddConfirm.box;
+      const s1 = await blConfirm('この箱（' + bx + '）は箱番号管理表に登録されていません。', '次へ');
+      const s2 = s1 && await blConfirm('箱番号管理表に「' + bx + '」を追加して、このまま実行しますか？', '追加して実行');
+      if (!s2) return { ok: false, error: 'やめました（箱が管理表に未登録です）。' };
+      fba = true;
+      continue;
+    }
+    if (res.zConfirm) {
+      const zc = res.zConfirm;
+      const okc = await blConfirm('この箱には ' + (zc.boxZNos || []).join('、') + ' の物が入っています。\n' + zc.itemZNo + ' の物を同じ箱にしますか？', '実行する');
+      if (!okc) return { ok: false, error: 'やめました（箱のZ番号が違います）。' };
+      fz = true;
+      continue;
+    }
+    return res;
+  }
+  return { ok: false, error: '確認が繰り返されました。' };
+}
+async function blEditDone(msg) {
+  const card = blEditCtx.card;
+  blCloseEdit();
+  setStatus(msg);
+  await blLoadContents(card);
+  card.expanded = true;
+  blRender();
+}
+async function blEditQty() {
+  if (!blEditCtx) return;
+  const card = blEditCtx.card, it = blEditCtx.item;
+  const n = parseInt(document.getElementById('edQty').value, 10);
+  if (isNaN(n) || n < 0) { blEdMsg('数量を正しく入力してください。'); return; }
+  if (n === it.qtyInBox) { blEdMsg('数量が変わっていません。'); return; }
+  blEdMsg('変更中…');
+  try {
+    let res;
+    if (n > it.qtyInBox) {
+      res = await blEditCall({ action: 'register', sheetName: it.sheetName, rowIndex: it.rowIndex, addQty: n - it.qtyInBox, box: card.box, orderKey: it.orderKey || null });
+    } else {
+      res = await blEditCall({ action: 'cancel', cancelVal: (n - it.qtyInBox) + '|' + card.box, box: card.box, sheetName: it.sheetName, rowIndex: it.rowIndex, orderKey: it.orderKey || null });
+    }
+    if (!res.ok) { blEdMsg('変更できませんでした: ' + (res.error || '不明なエラー')); return; }
+    await blEditDone(it.number + ' の数量を ' + n + ' 個に変更しました（箱 ' + card.box + '）。');
+  } catch (e) {
+    blEdMsg('通信に失敗しました: ' + ((e && e.message) ? e.message : e));
+  }
+}
+async function blEditMove() {
+  if (!blEditCtx) return;
+  const card = blEditCtx.card, it = blEditCtx.item;
+  const dest = document.getElementById('edDestBox').value.trim();
+  if (!dest) { blEdMsg('移動先の箱番号を入力してください。'); return; }
+  if (dest === card.box) { blEdMsg('移動先が今の箱と同じです。'); return; }
+  let n = parseInt(document.getElementById('edQty').value, 10);
+  if (isNaN(n) || n < 1) n = it.qtyInBox;
+  if (n > it.qtyInBox) n = it.qtyInBox;
+  blEdMsg('移動中…');
+  try {
+    const res = await blEditCall({ action: 'movebox', sheetName: it.sheetName, rowIndex: it.rowIndex, moveQty: n, fromBox: card.box, box: dest, orderKey: it.orderKey || null });
+    if (!res.ok) { blEdMsg('移動できませんでした: ' + (res.error || '不明なエラー')); return; }
+    await blEditDone(it.number + ' を ' + n + ' 個、箱 ' + dest + ' へ移しました。');
+  } catch (e) {
+    blEdMsg('通信に失敗しました: ' + ((e && e.message) ? e.message : e));
+  }
+}
+async function blEditCancelAll() {
+  if (!blEditCtx) return;
+  const card = blEditCtx.card, it = blEditCtx.item;
+  const okc = await blConfirm(it.number + ' を箱「' + card.box + '」から全部出して、登録を取り消しますか？', '取り消す');
+  if (!okc) return;
+  blEdMsg('取り消し中…');
+  try {
+    const res = await blEditCall({ action: 'cancel', cancelVal: '-' + it.qtyInBox + '|' + card.box, box: card.box, sheetName: it.sheetName, rowIndex: it.rowIndex, orderKey: it.orderKey || null });
+    if (!res.ok) { blEdMsg('取り消せませんでした: ' + (res.error || '不明なエラー')); return; }
+    await blEditDone(it.number + ' の登録を取り消しました（箱 ' + card.box + '）。');
+  } catch (e) {
+    blEdMsg('通信に失敗しました: ' + ((e && e.message) ? e.message : e));
+  }
+}
+
+// ---------- QR撮影（箱QR専用） ----------
+const video = document.getElementById('video');
+let blStream = null, blQrTimer = null, blQrDetector = null, blQrMode = '', blJsqrLoading = false, blLastQr = '', blLastQrAt = 0;
+document.getElementById('qrBtn').addEventListener('click', function() { blStartCamera(); });
+document.getElementById('camCloseBtn').addEventListener('click', function() { blStopCamera(); });
+document.getElementById('torchBtn').addEventListener('click', async function() {
+  if (!blStream) return;
+  const track = blStream.getVideoTracks()[0];
+  if (!track) return;
+  try {
+    const cur = track.getSettings && track.getSettings().torch;
+    await track.applyConstraints({ advanced: [{ torch: !cur }] });
+    this.textContent = !cur ? 'ライト OFF' : 'ライト ON';
+  } catch (e) {}
+});
+async function blStartCamera() {
+  document.getElementById('camSection').style.display = '';
+  document.getElementById('camSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (blStream) return;
+  try {
+    blStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    video.srcObject = blStream;
+    const track = blStream.getVideoTracks()[0];
+    const caps = (track && track.getCapabilities) ? track.getCapabilities() : {};
+    if (caps.torch) document.getElementById('torchBtn').style.display = '';
+    await video.play();
+    blStartQrLoop();
+    setCamLog('箱のQRを黄色い枠の中に入れてください。');
+  } catch (e) {
+    setCamLog('カメラを起動できませんでした: ' + ((e && e.message) ? e.message : e));
+  }
+}
+function blStopCamera() {
+  if (blQrTimer) { clearInterval(blQrTimer); blQrTimer = null; }
+  if (blStream) { blStream.getTracks().forEach(function(t) { t.stop(); }); blStream = null; }
+  video.srcObject = null;
+  document.getElementById('camSection').style.display = 'none';
+}
+function blStartQrLoop() {
+  if (blQrTimer) return;
+  if ('BarcodeDetector' in window) {
+    try { blQrDetector = new BarcodeDetector({ formats: ['qr_code'] }); blQrMode = 'native'; } catch (e) { blQrDetector = null; }
+  }
+  if (!blQrDetector && !blJsqrLoading) {
+    blJsqrLoading = true;
+    const s = document.createElement('script');
+    s.src = 'js/jsQR.min.js';
+    s.onload = function() { blQrMode = 'jsqr'; };
+    document.head.appendChild(s);
+  }
+  const canvas = document.createElement('canvas');
+  blQrTimer = setInterval(async function() {
+    if (!blStream || !video.videoWidth) return;
+    try {
+      if (blQrDetector) {
+        const codes = await blQrDetector.detect(video);
+        if (codes && codes.length) blQrHandle(codes[0].rawValue);
+      } else if (blQrMode === 'jsqr' && window.jsQR) {
+        const scale = Math.min(1, 640 / video.videoWidth);
+        canvas.width = Math.round(video.videoWidth * scale);
+        canvas.height = Math.round(video.videoHeight * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = window.jsQR(img.data, img.width, img.height);
+        if (code && code.data) blQrHandle(code.data);
+      }
+    } catch (e) {}
+  }, 450);
+}
+function blQrHandle(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return;
+  const now = Date.now();
+  if (text === blLastQr && now - blLastQrAt < 3500) return;
+  blLastQr = text;
+  blLastQrAt = now;
+  const boxMatch = text.match(/^箱識別コード\s+(.+)$/);
+  if (boxMatch) {
+    const box = boxMatch[1].trim();
+    blStopCamera();
+    setStatus('箱 ' + box + ' のカードを追加しました。');
+    blAddCard(box, null, true);
+    return;
+  }
+  if (cam_parsePartQr(text)) { setCamLog('部品のQRです。箱のQR（箱識別コード）を読み取ってください。'); return; }
+  setCamLog('箱のQRではないため無視しました: ' + text.slice(0, 40));
+}
+document.addEventListener('visibilitychange', function() {
+  if (document.hidden && blStream) blStopCamera();
+});
+</script>
+</body>
+</html>
