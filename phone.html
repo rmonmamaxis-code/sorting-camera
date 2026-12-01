@@ -862,6 +862,10 @@ async function tabRunRegJob(job) {
   tabRegistering = false;
   if (job.state === 'done') setLog('✅ 一括登録が完了しました（' + job.doneCount + '件・' + (job.box ? '箱 ' + job.box : '箱なし') + '）。');
   else setLog('⚠ 登録が途中で止まりました（完了 ' + job.doneCount + '件）。' + job.message);
+  if (job.state === 'done') {
+    // 完了した登録ブロックは残さない（少しだけ見せて自動で片付ける）
+    setTimeout(function() { if (tabRegJob === job && job.state === 'done') { tabRegJob = null; tabRender(); } }, 2500);
+  }
   tabUpdatePhase();
   tabRender();
   tabRenderBanner();
