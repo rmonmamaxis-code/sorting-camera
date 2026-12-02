@@ -251,6 +251,7 @@
 const CAMERA_API_URL = "https://script.google.com/macros/s/AKfycbxdnbc1ZLNjD32HCn4FR70fXoDQPDjW70g7EHBX9z0fMgdoLOb9EF-rnUCKp-_ZafN_AA/exec";
 const CAM_API_TIMEOUT_MS = 45000;
 const VISION_API_KEY = "AIzaSyCle1_tGfXl9tszEp_sW_CoSy5m2A2GPcI";
+let tabVisionKey = VISION_API_KEY;
 const ST11_PASS1_MAX = 1600;
 const ST11_PASS1_QUALITY = 0.85;
 const ST11_CROP_PAD = 24;
@@ -386,7 +387,7 @@ async function st11_callVision(base64List, featureType) {
   const controller = new AbortController();
   const timer = setTimeout(function() { controller.abort(); }, ST11_OCR_TIMEOUT_MS);
   try {
-    const response = await fetch("https://vision.googleapis.com/v1/images:annotate?key=" + VISION_API_KEY, {
+    const response = await fetch("https://vision.googleapis.com/v1/images:annotate?key=" + tabVisionKey, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ requests: base64List.map(function(b) { return { image: { content: b }, features: [{ type: featureType }] }; }) }),
       signal: controller.signal
@@ -1078,6 +1079,14 @@ function takeShot() {
 function tabWarmup() { tabApi('ping').catch(function() {}); }
 tabWarmup();
 setInterval(function() { if (!document.hidden) tabWarmup(); }, 4 * 60 * 1000);
+// 管理者画面で設定された Vision APIキーを取得する（設定があれば内蔵キーより優先）。
+async function tabLoadVisionKey() {
+  try {
+    const d = await tabApi('getvisionkey', {});
+    if (d && d.key) tabVisionKey = d.key;
+  } catch (e) {}
+}
+tabLoadVisionKey();
 document.getElementById('shutterBtn').addEventListener('click', takeShot);
 document.getElementById('camWrap').addEventListener('click', function() { takeShot(); });
 

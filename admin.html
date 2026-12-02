@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>管理者画面（ver.X）</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: sans-serif; background: #eceff1; color: #263238; }
+  #band { position: sticky; top: 0; z-index: 20; background: #37474f; color: #fff; padding: 10px 12px; display: flex; align-items: center; gap: 10px; }
+  #band .title { font-size: 17px; font-weight: bold; flex: 1; }
+  #band button { padding: 9px 14px; font-size: 14px; font-weight: bold; border: none; border-radius: 6px; background: #eceff1; color: #37474f; cursor: pointer; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 12px; }
+  .card { background: #fff; border-radius: 10px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.15); }
+  .card h2 { margin: 0 0 10px; font-size: 16px; }
+  .card .desc { font-size: 13px; color: #546e7a; margin-bottom: 10px; line-height: 1.5; }
+  input[type="password"], input[type="text"] { width: 100%; padding: 11px; font-size: 16px; border: 1px solid #b0bec5; border-radius: 6px; margin-bottom: 8px; }
+  button.act { padding: 11px 16px; font-size: 15px; font-weight: bold; border: none; border-radius: 6px; background: #00695c; color: #fff; cursor: pointer; margin: 4px 6px 4px 0; }
+  button.sub { background: #eceff1; color: #37474f; }
+  button.warn { background: #c62828; color: #fff; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .status { font-size: 14px; margin-top: 8px; min-height: 20px; white-space: pre-wrap; word-break: break-all; }
+  .status.err { color: #c62828; }
+  .status.ok { color: #2e7d32; }
+  .kv { font-size: 15px; margin-bottom: 8px; }
+  .op { border-top: 1px solid #eceff1; padding: 10px 0 4px; }
+  .op:first-of-type { border-top: none; }
+  .op .op-desc { font-size: 13px; color: #546e7a; margin-top: 4px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div id="band">
+  <div class="title">管理者画面（ver.X）</div>
+  <button type="button" id="backBtn">戻る</button>
+</div>
+<div class="wrap">
+
+  <div class="card" id="loginCard">
+    <h2 id="loginTitle">管理者ログイン</h2>
+    <div class="desc" id="loginDesc">パスワードを入力してください。</div>
+    <input type="password" id="pwInput" placeholder="パスワード" autocomplete="current-password">
+    <button type="button" class="act" id="loginBtn">ログイン</button>
+    <div class="status" id="loginStatus"></div>
+  </div>
+
+  <div id="adminPanel" style="display:none">
+    <div class="card">
+      <h2>Vision APIキー</h2>
+      <div class="kv" id="keyState">読み込み中…</div>
+      <div class="desc">ここでキーを設定すると、撮影ページ（タブレット用・スマホ用）は次回開いた時からこのキーを使います。ページの再公開は不要です。未設定の場合は、撮影ページに内蔵されたキーで動作します。</div>
+      <input type="text" id="keyInput" placeholder="新しい APIキーを貼り付け" autocomplete="off">
+      <button type="button" class="act" id="keySetBtn">キーを設定</button>
+      <button type="button" class="act sub" id="keyTestBtn">接続テスト</button>
+      <button type="button" class="act warn" id="keyClearBtn">設定を消して内蔵キーに戻す</button>
+      <div class="status" id="keyStatus"></div>
+    </div>
+
+    <div class="card">
+      <h2>保守操作</h2>
+      <div class="desc">従来は Apps Script エディタから実行していた保守作業です。実行には少し時間がかかるものがあります。</div>
+      <div class="op">
+        <button type="button" class="act" data-op="rebuildboxstate">箱状態の再構築</button>
+        <div class="op-desc">各製番シートの箱情報から、箱と製番・Zの紐付け（_箱状態）を作り直します。紐付けが消えた・おかしい時に使います。</div>
+      </div>
+      <div class="op">
+        <button type="button" class="act" data-op="rebuildpartdest">部品行き先の再構築</button>
+        <div class="op-desc">各製番シートの箱情報から、部品ごとの行き先（_部品行き先）を作り直します。</div>
+      </div>
+      <div class="op">
+        <button type="button" class="act" data-op="assignpartnos">部品NO連番の振り直し</button>
+        <div class="op-desc">部品NOが空欄の行に、Zごとの連番をシートへ書き込みます（通常は CSV 取り込み時に自動で行われます）。</div>
+      </div>
+      <div class="op">
+        <button type="button" class="act" data-op="backup">バックアップ作成</button>
+        <div class="op-desc">全シートのバックアップ（_Backup_〜）を作成します。</div>
+      </div>
+      <div class="op">
+        <button type="button" class="act" data-op="selftest">自己テスト実行</button>
+        <div class="op-desc">サーバー側の自己テストを全て実行し、合格/失敗の件数を表示します。</div>
+      </div>
+      <div class="status" id="opStatus"></div>
+    </div>
+
+    <div class="card">
+      <h2>パスワード変更</h2>
+      <input type="password" id="newPwInput" placeholder="新しいパスワード（4文字以上）" autocomplete="new-password">
+      <button type="button" class="act" id="pwChangeBtn">パスワードを変更</button>
+      <div class="status" id="pwStatus"></div>
+    </div>
+
+    <div class="card">
+      <button type="button" class="act sub" id="logoutBtn">ログアウト</button>
+      <div class="desc" style="margin-top:8px">ログインは30分で切れます。</div>
+    </div>
+  </div>
+
+</div>
+<script>
+'use strict';
+// ===== 管理者画面（ver.X） =====
+// 通信は撮影モードと同じ text/plain 方式（プリフライト回避）。
+const ADM_API_URL = 'https://script.google.com/macros/s/AKfycbxdnbc1ZLNjD32HCn4FR70fXoDQPDjW70g7EHBX9z0fMgdoLOb9EF-rnUCKp-_ZafN_AA/exec';
+const ADM_TOKEN_KEY = 'verx_admin_token_v1';
+let admToken = '';
+let admSetupMode = false;
+
+function admEsc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function admSetStatus(id, msg, cls) {
+  const el = document.getElementById(id);
+  el.textContent = msg || '';
+  el.className = 'status' + (cls ? ' ' + cls : '');
+}
+async function admApi(body, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(function() { controller.abort(); }, timeoutMs || 60000);
+  try {
+    const res = await fetch(ADM_API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body), signal: controller.signal });
+    const text = await res.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch (e) {
+      throw new Error('サーバーの応答がJSONではありません（HTTP ' + res.status + '）: ' + text.slice(0, 80));
+    }
+    if (!data) throw new Error('サーバーから応答がありませんでした（HTTP ' + res.status + '）');
+    return data;
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw new Error('通信がタイムアウトしました。');
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+async function admApiAction(body, timeoutMs) {
+  const data = await admApi(body, timeoutMs);
+  if (data.authError) {
+    admLogout();
+    admSetStatus('loginStatus', data.error || 'ログインが切れています。', 'err');
+    throw new Error(data.error || 'auth');
+  }
+  if (data.ok === false) throw new Error(data.error || 'サーバーエラーが発生しました。');
+  return data;
+}
+
+async function admDoLogin() {
+  const pw = document.getElementById('pwInput').value;
+  if (!pw) { admSetStatus('loginStatus', 'パスワードを入力してください。', 'err'); return; }
+  const btn = document.getElementById('loginBtn');
+  btn.disabled = true;
+  try {
+    const data = await admApi({ action: admSetupMode ? 'adminsetup' : 'adminlogin', password: pw });
+    if (data.needSetup) {
+      admSetupMode = true;
+      document.getElementById('loginTitle').textContent = '初回設定: パスワードを決めてください';
+      document.getElementById('loginDesc').textContent = '管理者パスワードがまだ設定されていません。使うパスワードを入力して「設定してログイン」を押してください（4文字以上）。この設定は最初の1回だけです。';
+      btn.textContent = '設定してログイン';
+      admSetStatus('loginStatus', '', '');
+      return;
+    }
+    if (data.ok === false) throw new Error(data.error || 'ログインできませんでした。');
+    admToken = data.token || '';
+    try { sessionStorage.setItem(ADM_TOKEN_KEY, admToken); } catch (e) {}
+    document.getElementById('pwInput').value = '';
+    await admShowPanel();
+  } catch (e) {
+    admSetStatus('loginStatus', e.message || String(e), 'err');
+  } finally { btn.disabled = false; }
+}
+
+async function admShowPanel() {
+  const data = await admApiAction({ action: 'adminstate', token: admToken });
+  document.getElementById('loginCard').style.display = 'none';
+  document.getElementById('adminPanel').style.display = '';
+  admRenderKeyState(data);
+}
+function admRenderKeyState(data) {
+  document.getElementById('keyState').innerHTML = data.visionKeySet
+    ? '現在の設定: <b>設定済み</b>（' + admEsc(data.visionKeyMask || '') + '）'
+    : '現在の設定: <b>未設定</b>（撮影ページ内蔵のキーで動作中）';
+}
+
+async function admSetKey() {
+  const k = document.getElementById('keyInput').value.trim();
+  if (!k) { admSetStatus('keyStatus', 'キーが入力されていません。', 'err'); return; }
+  try {
+    const data = await admApiAction({ action: 'adminsetvisionkey', token: admToken, key: k });
+    document.getElementById('keyInput').value = '';
+    admRenderKeyState(data);
+    admSetStatus('keyStatus', 'キーを設定しました。撮影ページは次回開いた時からこのキーを使います。', 'ok');
+  } catch (e) { admSetStatus('keyStatus', e.message || String(e), 'err'); }
+}
+async function admClearKey() {
+  if (!window.confirm('APIキーの設定を消して、撮影ページ内蔵のキーに戻しますか？')) return;
+  try {
+    const data = await admApiAction({ action: 'adminsetvisionkey', token: admToken, key: '' });
+    admRenderKeyState(data);
+    admSetStatus('keyStatus', '設定を消しました。内蔵キーで動作します。', 'ok');
+  } catch (e) { admSetStatus('keyStatus', e.message || String(e), 'err'); }
+}
+async function admTestKey() {
+  admSetStatus('keyStatus', '接続テスト中…', '');
+  try {
+    const data = await admApiAction({ action: 'admintestvision', token: admToken });
+    admSetStatus('keyStatus', data.message || '成功しました。', 'ok');
+  } catch (e) { admSetStatus('keyStatus', e.message || String(e), 'err'); }
+}
+
+const ADM_OP_LABELS = { rebuildboxstate: '箱状態の再構築', rebuildpartdest: '部品行き先の再構築', assignpartnos: '部品NO連番の振り直し', backup: 'バックアップ作成', selftest: '自己テスト' };
+async function admRunOp(op) {
+  if (!window.confirm(ADM_OP_LABELS[op] + 'を実行しますか？')) return;
+  admSetStatus('opStatus', ADM_OP_LABELS[op] + 'を実行中…（しばらくかかります）', '');
+  try {
+    const data = await admApiAction({ action: 'adminmaintenance', token: admToken, op: op }, 180000);
+    admSetStatus('opStatus', data.message || '完了しました。', data.ok === false ? 'err' : 'ok');
+  } catch (e) { admSetStatus('opStatus', e.message || String(e), 'err'); }
+}
+
+async function admChangePw() {
+  const pw = document.getElementById('newPwInput').value;
+  if (!pw || pw.length < 4) { admSetStatus('pwStatus', 'パスワードは4文字以上にしてください。', 'err'); return; }
+  try {
+    await admApiAction({ action: 'adminsetpassword', token: admToken, password: pw });
+    document.getElementById('newPwInput').value = '';
+    admSetStatus('pwStatus', 'パスワードを変更しました。', 'ok');
+  } catch (e) { admSetStatus('pwStatus', e.message || String(e), 'err'); }
+}
+
+function admLogout() {
+  admToken = '';
+  try { sessionStorage.removeItem(ADM_TOKEN_KEY); } catch (e) {}
+  document.getElementById('adminPanel').style.display = 'none';
+  document.getElementById('loginCard').style.display = '';
+}
+
+document.getElementById('backBtn').addEventListener('click', function() {
+  window.close();
+  setTimeout(function() { location.href = ADM_API_URL; }, 400);
+});
+document.getElementById('loginBtn').addEventListener('click', admDoLogin);
+document.getElementById('pwInput').addEventListener('keydown', function(e) { if (e.key === 'Enter') admDoLogin(); });
+document.getElementById('keySetBtn').addEventListener('click', admSetKey);
+document.getElementById('keyClearBtn').addEventListener('click', admClearKey);
+document.getElementById('keyTestBtn').addEventListener('click', admTestKey);
+document.getElementById('pwChangeBtn').addEventListener('click', admChangePw);
+document.getElementById('logoutBtn').addEventListener('click', admLogout);
+document.querySelectorAll('[data-op]').forEach(function(b) {
+  b.addEventListener('click', function() { admRunOp(b.getAttribute('data-op')); });
+});
+
+(function admInit() {
+  let saved = '';
+  try { saved = sessionStorage.getItem(ADM_TOKEN_KEY) || ''; } catch (e) {}
+  if (saved) {
+    admToken = saved;
+    admShowPanel().catch(function() { admLogout(); });
+  }
+})();
+</script>
+</body>
+</html>
