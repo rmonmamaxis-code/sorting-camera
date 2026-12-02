@@ -106,6 +106,13 @@
   .h-item { border: 1px solid #cfd8dc; border-radius: 8px; padding: 10px; margin-top: 8px; }
   .h-item .h-meta { font-size: 13px; color: #546e7a; }
   .h-item button { margin-top: 8px; padding: 9px 12px; font-size: 14px; font-weight: bold; border: none; border-radius: 6px; background: #00897b; color: #fff; cursor: pointer; }
+  .h-item button.h-toggle { background: #eceff1; color: #37474f; margin-left: 8px; }
+  .h-item button:disabled { background: #b0bec5; color: #eceff1; cursor: default; }
+  .h-row { display: flex; align-items: center; gap: 8px; border-top: 1px solid #eceff1; padding-top: 7px; margin-top: 7px; }
+  .h-row .h-main { flex: 1; min-width: 0; }
+  .h-row .h-num { font-weight: bold; font-size: 14px; }
+  .h-row .h-sub { font-size: 12px; color: #546e7a; }
+  .h-row button { margin-top: 0; flex: none; }
   /* スマホ版: 全体をスクロールできて、キューは下に並ぶ形（幅によらず固定） */
   body { height: auto; overflow: visible; }
   #main { flex-direction: column; }
@@ -908,35 +915,75 @@ function tabSaveHistory(box, snapshots) {
   while (h.length > 30) h.pop();
   try { localStorage.setItem(TAB_HISTORY_KEY, JSON.stringify(h)); } catch (e) {}
 }
+// 履歴からの追加は「キューに追加」と同じ挙動にする（今のキューは消さない）。
+// 複数の履歴から続けて追加でき、追加した物はキューの中でまとめて変更できる。
+let tabHistExpanded = {};
+let tabHistAdded = {};
+function tabHistKey(bi, ii) { return bi + ':' + ii; }
+function tabHistItemHtml(b, bi, ii) {
+  const s = b.items[ii];
+  const sel = s.sel || {};
+  const added = !!tabHistAdded[tabHistKey(bi, ii)];
+  return '<div class="h-row"><div class="h-main"><span class="h-num">' + camEsc(sel.number || '') + '</span>'
+    + '<div class="h-sub">' + camEsc(sel.name || '') + (sel.model ? ' / ' + camEsc(sel.model) : '') + ' / 登録数 ' + (s.qty != null ? s.qty : '') + '</div></div>'
+    + (added ? '<button type="button" disabled>追加済み</button>' : '<button type="button" onclick="tabHistAddItem(' + bi + ',' + ii + ')">キューに追加</button>')
+    + '</div>';
+}
 function tabShowHistory() {
   document.getElementById('menuList').style.display = 'none';
+  tabHistExpanded = { 0: true };
+  tabHistAdded = {};
+  tabRenderHistory();
+  document.getElementById('historyOverlay').style.display = 'flex';
+}
+function tabRenderHistory() {
   const h = tabLoadHistory();
   const el = document.getElementById('historyList');
   if (!h.length) {
     el.innerHTML = '<div style="margin-top:10px; font-size:14px;">履歴はまだありません。</div>';
-  } else {
-    el.innerHTML = h.map(function(b, idx) {
-      const d = new Date(b.time);
-      const when = d.toLocaleDateString('ja-JP') + ' ' + d.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
-      const nos = b.items.slice(0, 3).map(function(s) { return s.sel.number; }).join('、') + (b.items.length > 3 ? ' ほか' : '');
-      return '<div class="h-item"><div><b>' + camEsc(when) + '</b> ／ ' + camEsc(b.seiban || '') + ' ／ ' + (b.box ? '箱 ' + camEsc(b.box) : '箱なし') + ' ／ ' + b.items.length + '件</div>'
-        + '<div class="h-meta">' + camEsc(nos) + '</div>'
-        + '<button type="button" onclick="tabRestoreHistory(' + idx + ')">キューに戻す（箱変更などの再登録用）</button></div>';
-    }).join('');
+    return;
   }
-  document.getElementById('historyOverlay').style.display = 'flex';
+  el.innerHTML = h.map(function(b, idx) {
+    const d = new Date(b.time);
+    const when = d.toLocaleDateString('ja-JP') + ' ' + d.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+    const nos = b.items.slice(0, 3).map(function(s) { return s.sel.number; }).join('、') + (b.items.length > 3 ? ' ほか' : '');
+    const remaining = b.items.filter(function(s, ii) { return !tabHistAdded[tabHistKey(idx, ii)]; }).length;
+    let html = '<div class="h-item"><div><b>' + camEsc(when) + '</b> / ' + camEsc(b.seiban || '') + ' / ' + (b.box ? '箱 ' + camEsc(b.box) : '箱なし') + ' / ' + b.items.length + '件</div>'
+      + '<div class="h-meta">' + camEsc(nos) + '</div>'
+      + '<button type="button" onclick="tabHistAddBatch(' + idx + ')"' + (remaining === 0 ? ' disabled' : '') + '>' + (remaining === 0 ? '全部追加済み' : 'この履歴を全部キューに追加（残り' + remaining + '件）') + '</button>'
+      + '<button type="button" class="h-toggle" onclick="tabHistToggle(' + idx + ')">' + (tabHistExpanded[idx] ? '中身を閉じる' : '中身を選ぶ') + '</button>';
+    if (tabHistExpanded[idx]) {
+      html += b.items.map(function(s, ii) { return tabHistItemHtml(b, idx, ii); }).join('');
+    }
+    return html + '</div>';
+  }).join('');
 }
-function tabRestoreHistory(idx) {
-  const h = tabLoadHistory();
-  const b = h[idx];
+function tabHistToggle(idx) {
+  tabHistExpanded[idx] = !tabHistExpanded[idx];
+  tabRenderHistory();
+}
+function tabHistAddOne(b, bi, ii) {
+  const s = b.items[ii];
+  if (!s || tabHistAdded[tabHistKey(bi, ii)]) return false;
+  tabHistAdded[tabHistKey(bi, ii)] = true;
+  tabItems.push({ id: tabNewId(), source: 'restored', status: 'done', image: '', text: '', results: [s.sel], selIndex: 0, qtyChoice: s.qty, detectedQty: null, checked: false, expanded: false, showCands: false, showAllCands: false, error: '', qr: false, qrSeibanMismatch: '' });
+  return true;
+}
+function tabHistAddItem(bi, ii) {
+  const b = tabLoadHistory()[bi];
   if (!b) return;
-  tabItems = b.items.map(function(s) {
-    return { id: tabNewId(), source: 'restored', status: 'done', image: '', text: '', results: [s.sel], selIndex: 0, qtyChoice: s.qty, detectedQty: null, checked: false, expanded: false, showCands: false, showAllCands: false, error: '', qr: false, qrSeibanMismatch: '' };
-  });
-  tabExitBoxPhase();
-  document.getElementById('historyOverlay').style.display = 'none';
-  setLog('履歴から ' + tabItems.length + '件をキューに戻しました。チェックを入れて箱登録へ進んでください。');
+  if (tabHistAddOne(b, bi, ii)) setLog('キューに追加しました: ' + (b.items[ii].sel.number || '') + '（キュー ' + tabItems.length + '件）');
   tabRender();
+  tabRenderHistory();
+}
+function tabHistAddBatch(bi) {
+  const b = tabLoadHistory()[bi];
+  if (!b) return;
+  let added = 0;
+  b.items.forEach(function(s, ii) { if (tabHistAddOne(b, bi, ii)) added++; });
+  if (added) setLog('履歴から ' + added + '件をキューに追加しました（キュー ' + tabItems.length + '件）。チェックを入れて箱登録へ進んでください。');
+  tabRender();
+  tabRenderHistory();
 }
 
 // ---------- 撮影・検索 ----------
