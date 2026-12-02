@@ -914,7 +914,7 @@ function tabHistItemHtml(b, bi, ii) {
 }
 function tabShowHistory() {
   document.getElementById('menuList').style.display = 'none';
-  tabHistExpanded = { 0: true };
+  tabHistExpanded = {};
   tabHistAdded = {};
   tabRenderHistory();
   document.getElementById('historyOverlay').style.display = 'flex';
