@@ -587,7 +587,7 @@ function tabRender() {
       html += '<span class="t-no">解析中…</span>';
     } else if (sel) {
       html += '<span class="t-no">' + camEsc(sel.number || sel.unitNo || '') + '</span>';
-      html += '<span class="t-name">' + camEsc(sel.name || '') + '</span>';
+      html += '<span class="t-name">' + camEsc(sel.name || '') + camEsc(tabZubanText(sel)) + '</span>';
     } else if (item.status === 'nohit') {
       html += '<span class="t-no">該当なし</span>';
     } else {
@@ -624,7 +624,7 @@ function tabRender() {
           for (let i = 0; i < limit; i++) {
             const r = item.results[i];
             html += '<div class="t-cand' + (i === item.selIndex ? ' selected' : '') + '" onclick="tabSelectCand(\'' + item.id + '\', ' + i + ')">'
-              + '<span class="c-no">' + camEsc(r.number || r.unitNo || '') + '</span> ' + camEsc(r.name || '')
+              + '<span class="c-no">' + camEsc(r.number || r.unitNo || '') + '</span> ' + camEsc(r.name || '') + camEsc(tabZubanText(r))
               + '<div class="c-sub">' + camEsc(r.displayModel || r.model || '') + ' ／ ' + r.checkCount + ' / ' + r.orderCount + ' 個' + (item.qr ? '' : ' ／ ヒット度 ' + r.score + '点') + '</div></div>';
           }
           if (!item.showAllCands && item.results.length > 10) {
@@ -1327,6 +1327,11 @@ async function tabPopList() {
     tabApplyListConditions();
   } catch (e) { st.textContent = 'リストの読み込みに失敗しました: ' + (e && e.message ? e.message : e); }
 }
+function tabZubanText(r) {
+  if (!r) return '';
+  if (r.extraModelText) return ' ' + r.extraModelText;
+  return r.zuban ? ' （図番:' + r.zuban + '）' : '';
+}
 function tabBoxInfoText(boxInfo) {
   const s = String(boxInfo || '').trim();
   if (!s) return '箱なし';
@@ -1336,7 +1341,7 @@ function tabPopRowHtml(r, idx) {
   const key = popMode + ':' + idx;
   const added = tabItems.some(function(i) { return i.popKey === key; });
   const reg = r.checkCount > 0;
-  return '<div class="p-item"' + (reg ? ' style="border:2px solid #43a047; background:#f1f8e9;"' : '') + '><span class="p-no">' + camEsc(r.number || r.unitNo || '') + '</span> ' + camEsc(r.name || '')
+  return '<div class="p-item"' + (reg ? ' style="border:2px solid #43a047; background:#f1f8e9;"' : '') + '><span class="p-no">' + camEsc(r.number || r.unitNo || '') + '</span> ' + camEsc(r.name || '') + camEsc(tabZubanText(r))
     + '<div class="p-sub">' + camEsc(r.displayModel || r.model || '') + ' / ' + r.checkCount + ' / ' + r.orderCount + ' 個' + (r.shogo === '対象外' ? ' / 対象外・消込済' : '') + (popMode === 'search' ? ' / ヒット度 ' + r.score + '点' : '') + '</div>'
     + (reg ? '<div class="p-box">登録先: ' + camEsc(tabBoxInfoText(r.boxInfo)) + '</div>' : '')
     + '<div class="p-row"><select id="pop-qty-' + popMode + '-' + idx + '">' + cam_qtyOptions(r, null) + '</select>'
