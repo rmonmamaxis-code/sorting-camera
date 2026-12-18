@@ -734,7 +734,7 @@ function tabRenderBanner() {
   }
   if (tabBoxCandidate) {
     const info = tabBoxCandidate.info || {};
-    b.innerHTML = '<div class="bb-title">箱が読み取れました</div><div class="bb-chip"><span>箱: <b>' + camEsc(tabBoxCandidate.box) + '</b>' + (info.label ? ' ' + camEsc(info.label) : '') + '</span>'
+    b.innerHTML = '<div class="bb-title">箱が読み取れました' + (tabBoxCandidate.reuseFrom ? '（新しい製番 ' + camEsc(getSeiban()) + ' 用に再利用します。前の製番 ' + camEsc(tabBoxCandidate.reuseFrom) + ' の記録は残ります）' : '') + '</div><div class="bb-chip"><span>箱: <b>' + camEsc(tabBoxCandidate.box) + '</b>' + (info.label ? ' ' + camEsc(info.label) : '') + '</span>'
       + '<button type="button" id="boxRegisterBtn" onclick="tabRegisterBatch()">この箱で登録する</button>'
       + '<button type="button" id="boxBackBtn" onclick="tabClearBoxCandidate()">別の箱にする</button></div>';
   } else {
@@ -761,15 +761,18 @@ async function tabBoxScanned(box) {
   if (info && info.z && batchZ && info.z !== batchZ) {
     warns.push('箱 ' + box + ' は ' + (info.seiban ? info.seiban + ' / ' : '') + info.z + ' 用に登録されています。キューのZは ' + batchZ + ' です。');
   }
-  if (info && info.seiban && getSeiban() && info.seiban !== getSeiban()) {
-    warns.push('この箱は別の製番（' + info.seiban + '）で使われています。');
-  }
-  if (warns.length) {
+  const reuseFrom = (info && info.seiban && getSeiban() && info.seiban !== getSeiban()) ? info.seiban : '';
+  if (reuseFrom) {
+    const ok = await tabConfirm('箱 ' + box + ' は前の製番（' + reuseFrom + (info.z ? ' / ' + info.z : '') + '）で使われていました。\n新しい製番（' + getSeiban() + '）用として新規登録（再利用）しますか？\n前の製番の記録は残ります。', '新しい製番で新規登録する');
+    if (!ok) { setLog('箱 ' + box + ' はやめました。別の箱のQRを映してください。'); return; }
+  } else if (warns.length) {
     const ok = await tabConfirm(warns.join('\n') + '\nこのままこの箱で登録しますか？', 'このまま進める');
     if (!ok) { setLog('箱 ' + box + ' はやめました。別の箱のQRを映してください。'); return; }
   }
-  tabBoxCandidate = { box: box, info: info };
-  setLog('箱 ' + box + ' で登録できます。「この箱で登録する」をタップしてください。');
+  tabBoxCandidate = { box: box, info: info, reuseFrom: reuseFrom };
+  setLog(reuseFrom
+    ? '箱 ' + box + ' を新しい製番（' + getSeiban() + '）用として登録できます。「この箱で登録する」をタップしてください。'
+    : '箱 ' + box + ' で登録できます。「この箱で登録する」をタップしてください。');
   tabRenderBanner();
 }
 
@@ -797,7 +800,8 @@ function tabRegisterBatch(box) {
   }
   if (!entries.length) return;
   tabItems = rest;
-  tabRegJob = { box: box, entries: entries, doneCount: 0, state: 'registering', expanded: false, message: '' };
+  tabRegJob = { box: box, entries: entries, doneCount: 0, state: 'registering', expanded: false, message: '',
+    reuseFrom: (tabBoxCandidate && tabBoxCandidate.box === box) ? (tabBoxCandidate.reuseFrom || '') : '' };
   tabRegistering = true;
   tabExitBoxPhase();
   tabUpdatePhase();
@@ -868,7 +872,8 @@ async function tabRunRegJob(job) {
   }
   if (job.doneCount > 0) tabSaveHistory(job.box, snapshots);
   tabRegistering = false;
-  if (job.state === 'done') setLog('✓ 一括登録が完了しました（' + job.doneCount + '件・' + (job.box ? '箱 ' + job.box : '箱なし') + '）。');
+  if (job.state === 'done') setLog('✓ 一括登録が完了しました（' + job.doneCount + '件・' + (job.box ? '箱 ' + job.box : '箱なし') + '）。'
+    + (job.reuseFrom ? '箱 ' + job.box + ' は新しい製番（' + getSeiban() + '）用として新規登録しました。前の製番（' + job.reuseFrom + '）の記録は残っています。' : ''));
   else setLog('⚠ 登録が途中で止まりました（完了 ' + job.doneCount + '件）。' + job.message);
   if (job.state === 'done') {
     // 完了した登録ブロックは残さない（少しだけ見せて自動で片付ける）
