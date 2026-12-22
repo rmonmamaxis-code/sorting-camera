@@ -56,6 +56,19 @@
     </div>
 
     <div class="card">
+      <h2>OCRエンジン切替</h2>
+      <div class="kv" id="ocrState">読み込み中…</div>
+      <div class="desc">撮影ページの文字読み取りを、Vision API と RapidOCR（musepc のサイドカー）で切り替えます。切り替えは撮影ページを次回開いた時から反映されます。RapidOCR のエンドポイントURLはトンネルの公開URL（https://…）、トークンはサイドカー起動時に渡したものと同じ値を入れてください。トークン欄を空欄で保存すると、設定済みのトークンはそのまま残ります。</div>
+      <label style="display:block;margin-bottom:8px;font-size:15px"><input type="radio" name="ocrEngine" value="vision" id="engineVision"> Vision API（従来）</label>
+      <label style="display:block;margin-bottom:8px;font-size:15px"><input type="radio" name="ocrEngine" value="rapidocr" id="engineRapid"> RapidOCR（無料・musepc）</label>
+      <input type="text" id="rapidUrlInput" placeholder="RapidOCR エンドポイントURL（https://…）" autocomplete="off">
+      <input type="password" id="rapidTokenInput" placeholder="RapidOCR トークン（変更時のみ入力）" autocomplete="off">
+      <button type="button" class="act" id="ocrSetBtn">OCR設定を保存</button>
+      <button type="button" class="act sub" id="ocrTestBtn">RapidOCR 接続テスト</button>
+      <div class="status" id="ocrStatus"></div>
+    </div>
+
+    <div class="card">
       <h2>保守操作</h2>
       <div class="desc">従来は Apps Script エディタから実行していた保守作業です。実行には少し時間がかかるものがあります。</div>
       <div class="op">
@@ -168,6 +181,34 @@ async function admShowPanel() {
   document.getElementById('loginCard').style.display = 'none';
   document.getElementById('adminPanel').style.display = '';
   admRenderKeyState(data);
+  admRenderOcrState(data);
+}
+function admRenderOcrState(data) {
+  const engine = data.ocrEngine === 'rapidocr' ? 'rapidocr' : 'vision';
+  document.getElementById('engineVision').checked = engine === 'vision';
+  document.getElementById('engineRapid').checked = engine === 'rapidocr';
+  document.getElementById('rapidUrlInput').value = data.rapidOcrUrl || '';
+  document.getElementById('ocrState').innerHTML = '現在の設定: <b>' + (engine === 'rapidocr' ? 'RapidOCR' : 'Vision API') + '</b>'
+    + (data.rapidOcrUrl ? '／URL: ' + admEsc(data.rapidOcrUrl) : '／URL未設定')
+    + (data.rapidOcrTokenSet ? '／トークン設定済み（' + admEsc(data.rapidOcrTokenMask || '') + '）' : '／トークン未設定');
+}
+async function admSetOcr() {
+  const engine = document.getElementById('engineRapid').checked ? 'rapidocr' : 'vision';
+  const url = document.getElementById('rapidUrlInput').value.trim();
+  const token = document.getElementById('rapidTokenInput').value.trim();
+  try {
+    const data = await admApiAction({ action: 'adminsetocr', token: admToken, engine: engine, rapidOcrUrl: url, rapidOcrToken: token });
+    document.getElementById('rapidTokenInput').value = '';
+    admRenderOcrState(data);
+    admSetStatus('ocrStatus', 'OCR設定を保存しました。撮影ページは次回開いた時からこの設定で読み取ります。', 'ok');
+  } catch (e) { admSetStatus('ocrStatus', e.message || String(e), 'err'); }
+}
+async function admTestRapidOcr() {
+  admSetStatus('ocrStatus', '接続テスト中…', '');
+  try {
+    const data = await admApiAction({ action: 'admintestrapidocr', token: admToken });
+    admSetStatus('ocrStatus', data.message || '成功しました。', 'ok');
+  } catch (e) { admSetStatus('ocrStatus', e.message || String(e), 'err'); }
 }
 function admRenderKeyState(data) {
   document.getElementById('keyState').innerHTML = data.visionKeySet
@@ -237,6 +278,8 @@ document.getElementById('pwInput').addEventListener('keydown', function(e) { if 
 document.getElementById('keySetBtn').addEventListener('click', admSetKey);
 document.getElementById('keyClearBtn').addEventListener('click', admClearKey);
 document.getElementById('keyTestBtn').addEventListener('click', admTestKey);
+document.getElementById('ocrSetBtn').addEventListener('click', admSetOcr);
+document.getElementById('ocrTestBtn').addEventListener('click', admTestRapidOcr);
 document.getElementById('pwChangeBtn').addEventListener('click', admChangePw);
 document.getElementById('logoutBtn').addEventListener('click', admLogout);
 document.querySelectorAll('[data-op]').forEach(function(b) {

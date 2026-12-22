@@ -235,6 +235,11 @@ const CAMERA_API_URL = "https://script.google.com/macros/s/AKfycbxdnbc1ZLNjD32HC
 const CAM_API_TIMEOUT_MS = 45000;
 const VISION_API_KEY = "AIzaSyCle1_tGfXl9tszEp_sW_CoSy5m2A2GPcI";
 let tabVisionKey = VISION_API_KEY;
+// OCRエンジン切替（2026-12-22）: 管理者画面の設定を起動時に getocrconfig で取得する。
+// 'vision'（既定）/ 'rapidocr'（musepc の RapidOCR サイドカー）。
+let tabOcrEngine = 'vision';
+let tabRapidOcrUrl = '';
+let tabRapidOcrToken = '';
 const ST11_PASS1_MAX = 1600;
 const ST11_PASS1_QUALITY = 0.85;
 const ST11_CROP_PAD = 24;
@@ -366,6 +371,38 @@ function st11_resizeImage(img, maxDim, quality) {
   return { dataUrl: canvas.toDataURL('image/jpeg', quality), scale: scale, width: nw, height: nh };
 }
 
+// OCR呼び出しの振り分け。timing に通信込み時間と（RapidOCR時のみ）サーバー処理時間を積算する。
+async function st11_callOcr(base64List, featureType, timing) {
+  const t0 = Date.now();
+  try {
+    if (tabOcrEngine === 'rapidocr') return await st11_callRapidOcr(base64List, timing);
+    return await st11_callVision(base64List, featureType);
+  } finally {
+    if (timing) timing.roundTripMs += Date.now() - t0;
+  }
+}
+async function st11_callRapidOcr(base64List, timing) {
+  if (!tabRapidOcrUrl) throw new Error('RapidOCR のエンドポイントURLが未設定です。管理者画面で設定してください。');
+  const controller = new AbortController();
+  const timer = setTimeout(function() { controller.abort(); }, ST11_OCR_TIMEOUT_MS);
+  try {
+    const response = await fetch(tabRapidOcrUrl.replace(/\/+$/, '') + '/ocr', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-OCR-Token': tabRapidOcrToken },
+      body: JSON.stringify({ images: base64List }),
+      signal: controller.signal
+    });
+    const j = await response.json().catch(function() { return null; });
+    if (!response.ok || !j || j.ok === false) {
+      throw new Error('RapidOCRエラー（HTTP ' + response.status + '）: ' + ((j && j.error) || 'サイドカー／トンネルが起動しているか確認してください。'));
+    }
+    if (timing && typeof j.serverMs === 'number') timing.serverMs += j.serverMs;
+    return j;
+  } catch (err) {
+    if (err && err.name === 'AbortError') throw new Error('OCRがタイムアウトしました（' + Math.round(ST11_OCR_TIMEOUT_MS / 1000) + '秒）。RapidOCR サイドカーの状態を確認してください。');
+    throw err;
+  } finally { clearTimeout(timer); }
+}
 async function st11_callVision(base64List, featureType) {
   const controller = new AbortController();
   const timer = setTimeout(function() { controller.abort(); }, ST11_OCR_TIMEOUT_MS);
@@ -403,20 +440,22 @@ function st11_hasStrongKey(text) {
 function camOcrImage(dataUrl) {
   return new Promise(function(resolve) {
     const startedAt = Date.now();
+    const timing = { serverMs: 0, roundTripMs: 0 };
+    const engineAtStart = tabOcrEngine;
     const img = new Image();
     img.onload = async function() {
       try {
         const origW = img.naturalWidth || img.width;
         const origH = img.naturalHeight || img.height;
         const p1 = st11_resizeImage(img, ST11_PASS1_MAX, ST11_PASS1_QUALITY);
-        const r1 = await st11_callVision([p1.dataUrl.split(',')[1]], 'TEXT_DETECTION');
+        const r1 = await st11_callOcr([p1.dataUrl.split(',')[1]], 'TEXT_DETECTION', timing);
         const resp1 = (r1.responses && r1.responses[0]) || {};
         if (resp1.error) throw new Error('Vision APIエラー（' + (resp1.error.code || '') + '）: ' + (resp1.error.message || ''));
         const words = st11_wordBoxes(resp1);
         let queryText = '';
         if (words.length === 0) {
           const pF = st11_resizeImage(img, 2048, 0.85);
-          const rF = await st11_callVision([pF.dataUrl.split(',')[1]], 'TEXT_DETECTION');
+          const rF = await st11_callOcr([pF.dataUrl.split(',')[1]], 'TEXT_DETECTION', timing);
           queryText = st11_extractText((rF.responses && rF.responses[0]) || {});
         } else if (st11_hasStrongKey(st11_extractText(resp1))) {
           // 強いキーが読めているので2パス目を省略（課金・時間の節約）
@@ -445,7 +484,7 @@ function camOcrImage(dataUrl) {
             try {
               const texts = [];
               for (let ci = 0; ci < crops.length; ci += 16) {
-                const r2 = await st11_callVision(crops.slice(ci, ci + 16), 'TEXT_DETECTION');
+                const r2 = await st11_callOcr(crops.slice(ci, ci + 16), 'TEXT_DETECTION', timing);
                 (r2.responses || []).forEach(function(r) {
                   const t = st11_extractText(r);
                   if (t) texts.push(t);
@@ -458,9 +497,9 @@ function camOcrImage(dataUrl) {
             if (!queryText) queryText = st11_extractText(resp1);
           }
         }
-        resolve({ text: queryText, secs: ((Date.now() - startedAt) / 1000).toFixed(1) });
+        resolve({ text: queryText, secs: ((Date.now() - startedAt) / 1000).toFixed(1), engine: engineAtStart, serverMs: timing.serverMs, roundTripMs: timing.roundTripMs });
       } catch (err) {
-        resolve({ text: '', secs: ((Date.now() - startedAt) / 1000).toFixed(1), error: (err && err.message) ? err.message : 'OCRでエラーが発生しました。' });
+        resolve({ text: '', secs: ((Date.now() - startedAt) / 1000).toFixed(1), engine: engineAtStart, serverMs: timing.serverMs, roundTripMs: timing.roundTripMs, error: (err && err.message) ? err.message : 'OCRでエラーが発生しました。' });
       }
     };
     img.onerror = function() { resolve({ text: '', secs: 0 }); };
@@ -591,6 +630,7 @@ function tabRender() {
       html += '<div class="t-sub">該当するデータが見つかりませんでした。カードを開いて候補を確認するか、削除してください。</div>';
     }
     if (item.error) html += '<div class="t-sub t-err">' + camEsc(item.error) + '</div>';
+    if (item.ocrInfo) html += '<div class="t-sub">OCR: ' + camEsc(item.ocrInfo) + '</div>';
     // 展開ボディ
     if (item.expanded && sel) {
       html += '<div class="t-body">';
@@ -1070,9 +1110,22 @@ setInterval(function() { if (!document.hidden) tabWarmup(); }, 4 * 60 * 1000);
 // 管理者画面で設定された Vision APIキーを取得する（設定があれば内蔵キーより優先）。
 async function tabLoadVisionKey() {
   try {
-    const d = await tabApi('getvisionkey', {});
-    if (d && d.key) tabVisionKey = d.key;
-  } catch (e) {}
+    const d = await tabApi('getocrconfig', {});
+    if (d && d.ok) {
+      if (d.key) tabVisionKey = d.key;
+      tabOcrEngine = d.engine === 'rapidocr' ? 'rapidocr' : 'vision';
+      tabRapidOcrUrl = d.rapidOcrUrl || '';
+      tabRapidOcrToken = d.rapidOcrToken || '';
+      return;
+    }
+    throw new Error('getocrconfig unavailable');
+  } catch (e) {
+    // 旧GAS向けフォールバック（キーだけ取得）
+    try {
+      const d2 = await tabApi('getvisionkey', {});
+      if (d2 && d2.key) tabVisionKey = d2.key;
+    } catch (e2) {}
+  }
 }
 tabLoadVisionKey();
 document.getElementById('shutterBtn').addEventListener('click', takeShot);
@@ -1092,6 +1145,9 @@ function tabProcessLoop() {
 async function tabProcessOne(item) {
   try {
     const ocr = await camOcrImage(item.image);
+    item.ocrInfo = ocr.engine === 'rapidocr'
+      ? 'RapidOCR 処理 ' + (ocr.serverMs / 1000).toFixed(2) + '秒／通信込み ' + (ocr.roundTripMs / 1000).toFixed(2) + '秒'
+      : 'Vision API 通信込み ' + (ocr.roundTripMs / 1000).toFixed(2) + '秒（処理時間は取得不可）';
     if (!ocr.text) {
       item.status = 'failed';
       item.error = ocr.error || '文字を検出できませんでした。';
