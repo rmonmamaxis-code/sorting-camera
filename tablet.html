@@ -135,6 +135,8 @@
     <button id="menuBtn" type="button">⋮</button>
     <div id="menuList" style="display:none">
       <button type="button" onclick="tabShowHistory()">キューの履歴</button>
+      <button type="button" onclick="tabPickImages()">画像を読み込んでOCR</button>
+      <input type="file" id="tabImageInput" accept="image/*" multiple style="display:none">
       <button type="button" onclick="location.href='phone.html'">スマホ用連続撮影モード（試験的）</button>
     </div>
   </div>
@@ -1129,6 +1131,61 @@ async function tabLoadVisionKey() {
 }
 tabLoadVisionKey();
 document.getElementById('shutterBtn').addEventListener('click', takeShot);
+// フォルダ内の画像を読み込んで、撮影と同じキューへ入れてOCRする（2026-12-23）
+function tabPickImages() {
+  document.getElementById('menuList').style.display = 'none';
+  if (!getSeiban()) {
+    tabConfirm('製番が設定されていません。\n上の製番欄から対象の製番を選んでください。', '設定する').then(function() {
+      document.getElementById('sheetInput').focus();
+    });
+    return;
+  }
+  document.getElementById('tabImageInput').click();
+}
+function tabImageFileToDataUrl(file) {
+  return new Promise(function(resolve, reject) {
+    const reader = new FileReader();
+    reader.onerror = function() { reject(new Error('画像を読み込めませんでした')); };
+    reader.onload = function() {
+      const img = new Image();
+      img.onerror = function() { reject(new Error('画像として開けませんでした: ' + file.name)); };
+      img.onload = function() {
+        const maxSide = 1920;
+        const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+async function tabLoadImageFiles(fileList) {
+  const files = Array.prototype.slice.call(fileList || []).filter(function(f) { return /^image\//.test(f.type); });
+  if (!files.length) { setLog('画像ファイルが選ばれていません。'); return; }
+  let added = 0;
+  for (const file of files) {
+    try {
+      const dataUrl = await tabImageFileToDataUrl(file);
+      const item = { id: tabNewId(), source: 'upload', status: 'queued', image: dataUrl, text: '', results: [], selIndex: 0, qtyChoice: null, detectedQty: null, checked: false, expanded: true, showCands: false, showAllCands: false, error: '', qr: false, qrSeibanMismatch: '' };
+      tabItems.push(item);
+      added++;
+    } catch (e) {
+      setLog('読み込み失敗: ' + (e && e.message ? e.message : e));
+    }
+  }
+  if (added) setLog('画像' + added + '件を読み込みました（キュー ' + tabItems.length + '件）。解析中…');
+  tabRender();
+  tabProcessLoop();
+}
+document.getElementById('tabImageInput').addEventListener('change', function() {
+  tabLoadImageFiles(this.files);
+  this.value = '';
+});
+
 document.getElementById('camWrap').addEventListener('click', function() { takeShot(); });
 
 const TAB_MAX_PARALLEL = 3;
