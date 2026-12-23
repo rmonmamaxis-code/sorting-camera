@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>組立画面（モック・記録なし）</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: sans-serif; margin: 0; background: #263238; color: #eceff1; }
+  #band { background: #37474f; padding: 10px 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  #band .title { font-size: 16px; font-weight: bold; }
+  #band .mock { background: #f9a825; color: #263238; font-size: 12px; font-weight: bold; padding: 3px 10px; border-radius: 999px; }
+  #band .spacer { flex: 1; }
+  #band button { font-size: 14px; font-weight: bold; padding: 9px 14px; border: none; border-radius: 6px; background: #546e7a; color: #fff; cursor: pointer; }
+  #main { max-width: 760px; margin: 0 auto; padding: 12px; }
+  .meta { color: #b0bec5; font-size: 14px; margin: 4px 2px 10px; }
+  .card { background: #fff; color: #263238; border-radius: 10px; padding: 6px 14px; }
+  .item { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 0; border-bottom: 1px solid #cfd8dc; }
+  .item:last-child { border-bottom: none; }
+  .iname { font-weight: bold; font-size: 16px; }
+  .isub { color: #546e7a; font-size: 13px; margin-top: 2px; }
+  .rank { display: inline-block; font-size: 11px; font-weight: bold; border: 1px solid #00897b; color: #00897b; border-radius: 6px; padding: 0 5px; margin-left: 6px; }
+  .qty { font-size: 15px; white-space: nowrap; }
+  .short { color: #e65100; font-weight: bold; }
+  .scanbox { border: 2px dashed #78909c; border-radius: 12px; padding: 34px 12px; text-align: center; color: #b0bec5; font-size: 16px; margin-bottom: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .row button { font-size: 15px; padding: 12px 16px; border: none; border-radius: 8px; background: #546e7a; color: #fff; cursor: pointer; }
+  .row button.sel { background: #00897b; font-weight: bold; }
+  .row button.primary { flex: 1; background: #00897b; font-weight: bold; font-size: 17px; padding: 16px; }
+  .row button.warnbtn { flex: 1; background: #ef6c00; font-weight: bold; font-size: 16px; padding: 16px; }
+  .row button:disabled { background: #78909c; }
+  .warnbox { margin-top: 12px; background: #fff3e0; color: #4e342e; border-radius: 8px; padding: 12px; font-size: 14px; }
+  .note { color: #b0bec5; font-size: 13px; margin-top: 10px; line-height: 1.6; }
+  .exc { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .exc button { font-size: 14px; padding: 9px 12px; border: 1px solid #b0bec5; border-radius: 8px; background: #fff; color: #263238; cursor: pointer; }
+  .exc button.sel { border-color: #ef6c00; color: #e65100; font-weight: bold; background: #fff3e0; }
+  .stepper { display: inline-flex; align-items: center; gap: 6px; }
+  .stepper button { width: 38px; height: 38px; padding: 0; font-size: 18px; }
+  .stepper b { min-width: 22px; text-align: center; font-size: 16px; }
+  .done-badge { background: #00897b; color: #fff; font-size: 13px; font-weight: bold; padding: 5px 12px; border-radius: 999px; }
+  .log { background: #37474f; border-radius: 10px; padding: 14px; font-size: 14px; line-height: 1.9; }
+</style>
+</head>
+<body>
+<div id="band">
+  <div class="title">組立画面</div>
+  <div class="mock">モック・記録されません</div>
+  <div class="spacer"></div>
+  <button type="button" onclick="history.back()">戻る</button>
+</div>
+<div id="main"><div id="app"></div>
+<div class="note">操作感確認用のモックです。ダミーデータのみで、サーバーへの送信・保存は一切しません。通常は開始・終了の2タッチ、例外があるときだけ該当行を触る想定です。Aランク品だけ取付時に個体QRを読む形にしています。</div>
+</div>
+<script>
+var ITEMS = [
+  {id:'motor',   name:'サーボモータ',          sub:'型番 DEMO-M1 / ロット L2401', planned:1, inbox:1, rank:'A'},
+  {id:'sensor',  name:'近接センサ',            sub:'型番 DEMO-S2',               planned:2, inbox:1, rank:'B'},
+  {id:'bracket', name:'ブラケット',            sub:'図番 DEMO-Z12021',           planned:4, inbox:4, rank:'B'},
+  {id:'cable',   name:'ケーブルASSY',          sub:'図番 DEMO-Z12035',           planned:1, inbox:1, rank:'B'},
+  {id:'bolt',    name:'ボルトセット（小分け袋）', sub:'袋単位で一括消費',          planned:1, inbox:1, rank:'C'}
+];
+var EXC = ['余り','不足','破損','代替'];
+var state;
+function defaults(){ return {phase:'scan', worker:'作業者A', scannedA:false, paused:false, startTime:'', exceptions:{}, log:[]}; }
+state = defaults();
+function now(){ var d=new Date(); return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); }
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+function itemRows(mode){
+  return ITEMS.map(function(it){
+    var short = it.inbox < it.planned;
+    var right = '';
+    if(mode==='ready' || mode==='working'){
+      right = '<span class="qty">箱内 '+it.inbox+' / 予定 '+it.planned+(short?' <span class="short">不足'+(it.planned-it.inbox)+'</span>':'')+'</span>';
+      if(mode==='working' && it.rank==='A'){
+        right += state.scannedA ? ' <span class="done-badge">個体QR読取済</span>'
+                                 : ' <button type="button" onclick="scanA()" style="font-size:14px;padding:9px 12px;border:none;border-radius:8px;background:#1565c0;color:#fff;cursor:pointer">個体QRを読む（模擬）</button>';
+      }
+    } else if(mode==='finish'){
+      var ex = state.exceptions[it.id];
+      var btns = EXC.map(function(t){
+        return '<button type="button" class="'+(ex&&ex.type===t?'sel':'')+'" onclick="setExc(\''+it.id+'\',\''+t+'\')">'+t+'</button>';
+      }).join('');
+      var step = ex ? '<span class="stepper"><button type="button" onclick="stepExc(\''+it.id+'\',-1)">−</button><b>'+ex.qty+'</b><button type="button" onclick="stepExc(\''+it.id+'\',1)">＋</button></span>'
+                    : '<span class="isub">全量使用</span>';
+      right = '<span class="exc">'+btns+step+'</span>';
+    }
+    return '<div class="item"><div><div class="iname">'+esc(it.name)+'<span class="rank">'+it.rank+'</span></div><div class="isub">'+esc(it.sub)+'</div></div><div>'+right+'</div></div>';
+  }).join('');
+}
+function render(){
+  var h = '<div class="meta">製番 DEMO-001UR ／ Z12 ／ 箱 A-0001 ／ 担当 '+esc(state.worker)+(state.startTime?' ／ 開始 '+state.startTime:'')+'</div>';
+  if(state.phase==='scan'){
+    h += '<div class="scanbox">箱QRをカメラにかざしてください</div>';
+    h += '<div class="row">'+['作業者A','作業者B','作業者C'].map(function(w){
+      return '<button type="button" class="'+(state.worker===w?'sel':'')+'" onclick="setWorker(\''+w+'\')">'+w+'</button>';
+    }).join('')+'</div>';
+    h += '<div class="row"><button type="button" class="primary" onclick="scanBox()">箱QRを読んだことにする</button></div>';
+  } else if(state.phase==='ready'){
+    h += '<div class="card">'+itemRows('ready')+'</div>';
+    h += '<div class="warnbox">近接センサが1個不足しています。不足ありで開始すると、不足が理由付きで記録され、不足一覧に残る想定です。</div>';
+    h += '<div class="row"><button type="button" class="warnbtn" onclick="startWork()">不足ありで開始</button><button type="button" onclick="resetMock()">戻る</button></div>';
+  } else if(state.phase==='working'){
+    h += '<div class="card">'+itemRows('working')+'</div>';
+    h += '<div class="note">組立中は記録しません。Aランク品（サーボモータ）だけ、取付時に個体QRを読みます。</div>';
+    h += '<div class="row"><button type="button" onclick="togglePause()">'+(state.paused?'再開':'中断')+'</button>'
+       + '<button type="button" class="primary" onclick="toFinish()"'+(state.scannedA?'':' disabled')+'>組立終了へ</button></div>';
+    if(!state.scannedA) h += '<div class="note">Aランク品の個体QR未読取のため、終了へ進めません（実運用では理由付きで通す選択も可）。</div>';
+  } else if(state.phase==='finish'){
+    h += '<div class="card">'+itemRows('finish')+'</div>';
+    h += '<div class="note">初期値は全量使用です。余り・不足・破損・代替があった行だけ、種別と数量を入れてください。もう一度同じ種別を押すと取消できます。</div>';
+    h += '<div class="row"><button type="button" onclick="backToWork()">組立中に戻る</button>'
+       + '<button type="button" class="primary" onclick="confirmWork()">確定（箱が空であることを確認）</button></div>';
+  } else if(state.phase==='done'){
+    h += '<div class="log"><b>記録される想定のイベント（モックのため保存されません）</b><br>'+state.log.map(esc).join('<br>')+'</div>';
+    h += '<div class="row"><button type="button" class="primary" onclick="resetMock()">次の箱へ（リセット）</button></div>';
+  }
+  document.getElementById('app').innerHTML = h;
+}
+function setWorker(w){ state.worker = w; render(); }
+function scanBox(){ state.phase = 'ready'; render(); }
+function startWork(){ state.phase='working'; state.startTime=now(); state.log=['開始 '+state.startTime+' '+state.worker+'（不足あり：近接センサ1個）']; render(); }
+function scanA(){ state.scannedA=true; state.log.push('Aランク個体QR読取：サーボモータ ロットL2401 '+now()); render(); }
+function togglePause(){ state.paused=!state.paused; state.log.push((state.paused?'中断 ':'再開 ')+now()); render(); }
+function toFinish(){ state.phase='finish'; render(); }
+function backToWork(){ state.phase='working'; render(); }
+function setExc(id,t){
+  var ex = state.exceptions[id];
+  if(ex && ex.type===t){ delete state.exceptions[id]; }
+  else { state.exceptions[id] = {type:t, qty: ex?ex.qty:1}; }
+  render();
+}
+function stepExc(id,d){
+  var ex = state.exceptions[id]; if(!ex) return;
+  ex.qty += d;
+  if(ex.qty<=0) delete state.exceptions[id];
+  if(ex.qty>99) ex.qty=99;
+  render();
+}
+function confirmWork(){
+  var lines = [];
+  ITEMS.forEach(function(it){
+    var ex = state.exceptions[it.id];
+    if(!ex){ lines.push('消費：'+it.name+' '+it.inbox+'（全量）'); }
+    else {
+      var used = Math.max(0, it.inbox - (ex.type==='余り' ? ex.qty : 0));
+      lines.push('消費：'+it.name+' '+used+' ／ 例外 '+ex.type+' '+ex.qty
+        + (ex.type==='余り' ? '（返却先を指定して戻す）' : ex.type==='代替' ? '（代替品を記録）' : '（不足一覧へ）'));
+    }
+  });
+  state.log = state.log.concat(lines);
+  state.log.push('確定 '+now()+' '+state.worker+'（箱A-0001 空確認）');
+  state.phase = 'done'; render();
+}
+function resetMock(){ state = defaults(); render(); }
+render();
+</script>
+</body>
+</html>
