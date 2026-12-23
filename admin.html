@@ -204,11 +204,25 @@ async function admSetOcr() {
   } catch (e) { admSetStatus('ocrStatus', e.message || String(e), 'err'); }
 }
 async function admTestRapidOcr() {
+  // GAS経由(UrlFetchApp)はWebアプリ実行時のOAuthスコープ不足で失敗するため、
+  // 撮影ページと同じくブラウザから直接サイドカーの /health を叩く。
+  const url = document.getElementById('rapidUrlInput').value.trim().replace(/\/$/, '');
+  if (!url) { admSetStatus('ocrStatus', 'RapidOCR エンドポイントURLが未入力です。先にURLを保存してください。', 'err'); return; }
   admSetStatus('ocrStatus', '接続テスト中…', '');
+  const started = Date.now();
   try {
-    const data = await admApiAction({ action: 'admintestrapidocr', token: admToken });
-    admSetStatus('ocrStatus', data.message || '成功しました。', 'ok');
-  } catch (e) { admSetStatus('ocrStatus', e.message || String(e), 'err'); }
+    const res = await fetch(url + '/health', { method: 'GET', cache: 'no-store' });
+    const ms = Date.now() - started;
+    let j = {};
+    try { j = await res.json(); } catch (e) {}
+    if (res.ok && j.ok) {
+      admSetStatus('ocrStatus', '接続テスト成功: RapidOCR サイドカーに到達できました（' + (j.model || j.engine || '') + '、応答 ' + ms + 'ms）。', 'ok');
+    } else {
+      admSetStatus('ocrStatus', '接続テスト失敗（HTTP ' + res.status + '）: サイドカーとトンネルが起動しているか確認してください。', 'err');
+    }
+  } catch (e) {
+    admSetStatus('ocrStatus', '接続テストに失敗しました: ' + (e && e.message ? e.message : e) + '（サイドカーとトンネルが起動しているか確認してください）', 'err');
+  }
 }
 function admRenderKeyState(data) {
   document.getElementById('keyState').innerHTML = data.visionKeySet
